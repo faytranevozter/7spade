@@ -35,6 +35,7 @@ import { shouldAutoPromptTutorial, writeTutorialStatus } from "./game/tutorial";
 import { deleteLogout } from "./api/auth";
 import { getFriends } from "./api/friends";
 import { decodeJwtClaims } from "./auth/claims";
+import { usePublicSettings } from "./hooks/usePublicSettings";
 
 // Header control labels for the card-animation speed cycle button.
 const MOTION_LABELS: Record<MotionSpeed, string> = {
@@ -125,6 +126,7 @@ function useIncomingFriendRequests(token: string | null, isAuthenticated: boolea
 }
 
 function AppShell() {
+  const publicSettings = usePublicSettings();
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { token, isAuthenticated, isLoading, logout } = useAuth();
@@ -478,6 +480,11 @@ function AppShell() {
       </main>
       {isAuthenticated ? <ActiveGameButton /> : null}
 
+      {publicSettings?.announcement.enabled && (
+        <div role="status" className={`fixed bottom-4 left-4 right-4 z-50 mx-auto max-w-2xl rounded-xl border px-5 py-4 shadow-2xl ${publicSettings.announcement.severity === 'warning' ? 'border-amber-400 bg-amber-950 text-amber-100' : 'border-spade-gold bg-spade-green text-spade-cream'}`}>
+          <strong className="mr-2">Announcement</strong>{publicSettings.announcement.message}
+        </div>
+      )}
       {showTutorialPrompt ? (
         <div data-testid="tutorial-prompt">
           <Modal

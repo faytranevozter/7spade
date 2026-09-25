@@ -272,6 +272,8 @@ func SaveGameWithRetention(db *sql.DB, result GameResult, detailRetention int) (
 	// still record the game, so we fall back to an empty season id (skipped).
 	var empty GameSaveResult
 	seasonID := ""
+	xpConfig := DefaultGameXPConfig
+	_ = loadGameXPConfig(db, &xpConfig)
 	if season, err := EnsureActiveSeason(db); err != nil {
 		log.Printf("ensure active season: %v", err)
 	} else {
@@ -369,7 +371,7 @@ func SaveGameWithRetention(db *sql.DB, result GameResult, detailRetention int) (
 
 			flags := pen.flagsFor(player)
 
-			xpDelta, xpBreakdown := CalculateXP(player, hasBot)
+			xpDelta, xpBreakdown := CalculateXPWithConfig(player, hasBot, xpConfig)
 
 			params := UpsertUserStatsParams{
 				UserID:      *userID,

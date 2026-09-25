@@ -176,3 +176,12 @@ func (server *Manager) controlEnabled(key string) bool {
 func (room *room) controlEnabled(key string) bool {
 	return room.applicationControls == nil || room.applicationControls.Enabled(key)
 }
+
+func (room *room) emoteCooldown(key string, fallback time.Duration) time.Duration {
+	if controls, ok := room.applicationControls.(interface {
+		EmoteCooldown(string, time.Duration) time.Duration
+	}); ok {
+		return controls.EmoteCooldown(key, fallback)
+	}
+	return fallback
+}

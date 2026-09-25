@@ -19,7 +19,7 @@ func (room *room) handleEmote(player *player, emote string) {
 
 	room.mu.Lock()
 	now := time.Now()
-	if !player.lastEmoteAt.IsZero() && now.Sub(player.lastEmoteAt) < emoteCooldown {
+	if !player.lastEmoteAt.IsZero() && now.Sub(player.lastEmoteAt) < room.emoteCooldown("player_emote_cooldown_ms", emoteCooldown) {
 		// Too soon after the last emote: silently drop to avoid spamming the
 		// room (and a flood of error toasts on the sender).
 		room.mu.Unlock()

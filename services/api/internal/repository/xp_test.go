@@ -82,6 +82,18 @@ func TestCalculateXPMinimumFloor(t *testing.T) {
 	}
 }
 
+func TestCalculateXPWithConfig(t *testing.T) {
+	cfg := GameXPConfig{Participation: 40, WinnerBonus: 10, BotGameEnabled: false}
+	got, breakdown := CalculateXPWithConfig(GameResultPlayer{Rank: 1, IsWinner: true}, true, cfg)
+	if got != 0 || breakdown.Total != 0 || breakdown.Base != 0 {
+		t.Fatalf("CalculateXPWithConfig bot disabled = %d %+v", got, breakdown)
+	}
+	got, _ = CalculateXPWithConfig(GameResultPlayer{Rank: 1, IsWinner: true}, false, cfg)
+	if got <= 40 {
+		t.Fatalf("CalculateXPWithConfig winner = %d, want bonus", got)
+	}
+}
+
 func TestLevelFromXP(t *testing.T) {
 	cases := []struct {
 		xp    int64

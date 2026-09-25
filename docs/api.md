@@ -49,6 +49,14 @@ new registrations, guest sessions, room creation, quick play, new game starts,
 spectator access, and emotes. Player clients use this to disable unavailable
 entry points, but the API and WebSocket owner remain authoritative.
 
+The response also includes `player_emote_cooldown_ms` and
+`spectator_emote_cooldown_ms`. The WebSocket owner refreshes these settings
+alongside availability controls and silently drops emotes sent too quickly.
+
+`GET /public-settings` is public and returns the active player announcement
+(`enabled`, `message`, and `severity`) plus the default turn timer used when a
+new room omits a timer. Scheduled announcements are filtered by the API.
+
 When a disabled action is attempted directly, the API returns `503 Service
 Unavailable` with `code: "feature_disabled"`. Disabling a control affects new
 actions only; existing sessions, rooms, and games are not interrupted.

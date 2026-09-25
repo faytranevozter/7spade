@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -165,6 +166,19 @@ func (h FriendsHandler) SendRequest(c *gin.Context) {
 	targetID, resolveErr := h.resolveTarget(c, req)
 	if resolveErr != nil {
 		return // resolveTarget already wrote the response
+	}
+	if h.Redis != nil {
+		limit := 30
+		_ = repository.ApplicationSetting(h.DB, "friend_request_daily_limit", &limit)
+		result, err := h.Redis.AllowRate(c.Request.Context(), "friend_requests_daily", userID.String(), limit, 24*time.Hour)
+		if err != nil {
+			log.Printf("friends: request rate limit: %v", err)
+		}
+		if !result.Allowed {
+			c.Header("Retry-After", strconv.Itoa(int(result.RetryAfter.Seconds())+1))
+			JSONError(c, http.StatusTooManyRequests, "Friend request limit reached")
+			return
+		}
 	}
 
 	status, err := repository.SendFriendRequest(h.DB, userID, targetID)

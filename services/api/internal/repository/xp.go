@@ -2,6 +2,14 @@ package repository
 
 import "math"
 
+type GameXPConfig struct {
+	Participation  int
+	WinnerBonus    int
+	BotGameEnabled bool
+}
+
+var DefaultGameXPConfig = GameXPConfig{Participation: 50, WinnerBonus: 25, BotGameEnabled: true}
+
 // XP awards and level progression.
 //
 // XP is lifetime-only and is granted to registered players for each saved
@@ -9,18 +17,16 @@ import "math"
 // CalculateXP and applied inside SaveGame's transaction. Level is derived from
 // total XP at read time (LevelFromXP / XPProgress) and is never stored.
 
-// XP award constants. Tunable; changing them only affects future games (past
+// XP award constants. Changing defaults only affects future games (past
 // player_xp_events rows preserve the breakdown that was applied at the time).
 const (
-	xpBaseCompletion   = 50 // every saved game
-	xpRank1Bonus       = 50
-	xpRank2Bonus       = 30
-	xpRank3Bonus       = 15
-	xpRank4Bonus       = 0
-	xpWinnerBonus      = 25 // is_winner (independent of rank for shared wins)
-	xpZeroPenaltyBonus = 25 // penalty == 0
-	xpLowPenaltyBonus  = 10 // penalty <= xpLowPenaltyThreshold (and not zero)
-	xpHumanOnlyBonus   = 20 // game had no bots
+	xpRank1Bonus          = 50
+	xpRank2Bonus          = 30
+	xpRank3Bonus          = 15
+	xpRank4Bonus          = 0
+	xpZeroPenaltyBonus    = 25 // penalty == 0
+	xpLowPenaltyBonus     = 10 // penalty <= xpLowPenaltyThreshold (and not zero)
+	xpHumanOnlyBonus      = 20 // game had no bots
 	xpLowPenaltyThreshold = 10
 	xpBotMixedMultiplier  = 0.6 // applied to the bonus total when the game had a bot
 	xpMinPerGame          = 20  // floor so a saved game is always worth something
@@ -65,13 +71,17 @@ func rankBonus(rank int) int {
 // award, so finishing a bot game is never worth less than playing it. A floor
 // of xpMinPerGame guarantees every saved game grants something.
 func CalculateXP(player GameResultPlayer, hasBot bool) (int, XPBreakdown) {
+	return CalculateXPWithConfig(player, hasBot, DefaultGameXPConfig)
+}
+
+func CalculateXPWithConfig(player GameResultPlayer, hasBot bool, cfg GameXPConfig) (int, XPBreakdown) {
 	b := XPBreakdown{
-		Base:               xpBaseCompletion,
+		Base:               cfg.Participation,
 		RankBonus:          rankBonus(player.Rank),
 		BotMixedMultiplier: 1.0,
 	}
 	if player.IsWinner {
-		b.WinnerBonus = xpWinnerBonus
+		b.WinnerBonus = cfg.WinnerBonus
 	}
 	if player.PenaltyPoints == 0 {
 		b.ZeroPenaltyBonus = xpZeroPenaltyBonus
@@ -83,6 +93,16 @@ func CalculateXP(player GameResultPlayer, hasBot bool) (int, XPBreakdown) {
 	}
 
 	bonus := b.RankBonus + b.WinnerBonus + b.ZeroPenaltyBonus + b.LowPenaltyBonus + b.HumanOnlyBonus
+	if hasBot && !cfg.BotGameEnabled {
+		b.Base = 0
+		b.RankBonus = 0
+		b.WinnerBonus = 0
+		b.ZeroPenaltyBonus = 0
+		b.LowPenaltyBonus = 0
+		b.HumanOnlyBonus = 0
+		b.BotMixedMultiplier = 0
+		return 0, b
+	}
 	if hasBot {
 		b.BotMixedMultiplier = xpBotMixedMultiplier
 		bonus = int(math.Round(float64(bonus) * xpBotMixedMultiplier))

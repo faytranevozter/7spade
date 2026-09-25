@@ -69,6 +69,7 @@ func NewRouter(cfg *config.Config, db *sql.DB, rdb *cache.RedisClient) *gin.Engi
 	// Health and /internal/* are intentionally unrate-limited.
 	r.GET("/health", health.Check)
 	r.GET("/application-controls", generalIP, featureSettingHandler.ApplicationControls)
+	r.GET("/public-settings", generalIP, featureSettingHandler.PublicSettings)
 
 	internal := r.Group("/internal")
 	internal.Use(middleware.RequireInternalSecret(cfg.InternalSecret))

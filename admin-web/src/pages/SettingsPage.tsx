@@ -16,6 +16,25 @@ const dailyLoginXPKeys = {
   xp_max: 'daily_login_xp_max',
 } as const
 
+const numericControls = [
+  { key: 'leaderboard_min_games', title: 'Leaderboard minimum games', min: 0, max: 100, description: 'Completed games required to qualify for the leaderboard.' },
+  { key: 'quick_play_cooldown_ms', title: 'Quick Play cooldown (ms)', min: 1000, max: 60000, description: 'Minimum delay between matchmaking attempts.' },
+  { key: 'default_turn_timer_seconds', title: 'Default room turn timer', min: 30, max: 120, description: 'Timer for new rooms when no timer is supplied. Allowed values: 30, 60, 90, 120 seconds.' },
+  { key: 'game_xp_participation', title: 'Game participation XP', min: 0, max: 1000, description: 'XP awarded for completing a non-practice game.' },
+  { key: 'game_xp_winner_bonus', title: 'Game winner bonus XP', min: 0, max: 1000, description: 'Additional XP awarded to winners.' },
+  { key: 'friend_request_daily_limit', title: 'Daily friend request limit', min: 1, max: 500, description: 'Maximum friend request attempts per player in a 24-hour window.' },
+  { key: 'player_emote_cooldown_ms', title: 'Player emote cooldown (ms)', min: 250, max: 30000, description: 'Minimum gap between emotes from one seated player.' },
+  { key: 'spectator_emote_cooldown_ms', title: 'Spectator emote cooldown (ms)', min: 250, max: 30000, description: 'Minimum gap between emotes from one spectator.' },
+] as const
+
+const tabs = [
+  { id: 'access', label: 'Access' },
+  { id: 'matchmaking', label: 'Matchmaking' },
+  { id: 'experience', label: 'Experience' },
+  { id: 'defaults', label: 'Defaults' },
+  { id: 'announcements', label: 'Announcements' },
+] as const
+
 const controlGroups = [
   {
     title: 'Account access',
@@ -52,6 +71,16 @@ const controlGroups = [
           'Controls casual and ranked matchmaking. Manual room creation and joining remain available.',
       },
       {
+        key: 'quick_play_casual',
+        title: 'Casual Quick Play',
+        description: 'Allow players to enter unranked matchmaking.',
+      },
+      {
+        key: 'quick_play_ranked',
+        title: 'Ranked Quick Play',
+        description: 'Allow registered players to enter ranked matchmaking.',
+      },
+      {
         key: 'new_game_starts',
         title: 'New game starts',
         description:
@@ -81,6 +110,16 @@ const controlGroups = [
         description:
           'Controls daily streak claims, XP, and login-streak cosmetic rewards. Disabled days may break streaks.',
       },
+      {
+        key: 'announcement_enabled',
+        title: 'Maintenance announcement',
+        description: 'Enable the player-facing maintenance announcement banner.',
+      },
+      {
+        key: 'game_xp_bot_games_enabled',
+        title: 'Bot game XP',
+        description: 'Allow games containing bots to award XP to registered players.',
+      },
     ],
   },
 ] as const
@@ -96,6 +135,11 @@ export function SettingsPage() {
   })
   const [persistedDailyLoginXP, setPersistedDailyLoginXP] =
     useState<DailyLoginXP>({ xp_base: 10, xp_step: 5, xp_max: 50 })
+  const [integers, setIntegers] = useState<Record<string, number>>({})
+  const [persistedIntegers, setPersistedIntegers] = useState<Record<string, number>>({})
+  const [strings, setStrings] = useState<Record<string, string>>({})
+  const [persistedStrings, setPersistedStrings] = useState<Record<string, string>>({})
+  const [tab, setTab] = useState<(typeof tabs)[number]['id']>('access')
   const [reasons, setReasons] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
   const [savingKeys, setSavingKeys] = useState<Record<string, boolean>>({})
@@ -117,20 +161,25 @@ export function SettingsPage() {
           )
           setSettings(values)
           setPersisted(values)
-          const integers = Object.fromEntries(
+          const integerValues = Object.fromEntries(
             loaded
               .filter((setting) => setting.type === 'integer')
               .map((setting) => [setting.key, setting.value as number]),
           )
+          setIntegers(integerValues)
+          setPersistedIntegers(integerValues)
+          const stringValues = Object.fromEntries(loaded.filter((setting) => setting.type === 'string').map((setting) => [setting.key, setting.value as string]))
+          setStrings(stringValues)
+          setPersistedStrings(stringValues)
           if (
-            dailyLoginXPKeys.xp_base in integers &&
-            dailyLoginXPKeys.xp_step in integers &&
-            dailyLoginXPKeys.xp_max in integers
+            dailyLoginXPKeys.xp_base in integerValues &&
+            dailyLoginXPKeys.xp_step in integerValues &&
+            dailyLoginXPKeys.xp_max in integerValues
           ) {
             const xp = {
-              xp_base: integers[dailyLoginXPKeys.xp_base],
-              xp_step: integers[dailyLoginXPKeys.xp_step],
-              xp_max: integers[dailyLoginXPKeys.xp_max],
+              xp_base: integerValues[dailyLoginXPKeys.xp_base],
+              xp_step: integerValues[dailyLoginXPKeys.xp_step],
+              xp_max: integerValues[dailyLoginXPKeys.xp_max],
             }
             setDailyLoginXP(xp)
             setPersistedDailyLoginXP(xp)
@@ -222,6 +271,38 @@ export function SettingsPage() {
     }
   }
 
+  async function saveNumber(event: FormEvent, key: string) {
+    event.preventDefault()
+    if (!token || !canWrite || !reasons[key]?.trim() || !Number.isInteger(integers[key])) return
+    setSavingKeys((current) => ({ ...current, [key]: true }))
+    setErrors((current) => ({ ...current, [key]: '' }))
+    try {
+      const setting = await updateApplicationSetting(token, key, integers[key], reasons[key].trim())
+      setPersistedIntegers((current) => ({ ...current, [key]: setting.value as number }))
+      setReasons((current) => ({ ...current, [key]: '' }))
+      setStatuses((current) => ({ ...current, [key]: 'Saved' }))
+    } catch (cause) {
+      setErrors((current) => ({ ...current, [key]: cause instanceof Error ? cause.message : 'Failed to save' }))
+    } finally {
+      setSavingKeys((current) => ({ ...current, [key]: false }))
+    }
+  }
+
+  async function saveString(event: FormEvent, key: string) {
+    event.preventDefault()
+    if (!token || !canWrite || !reasons[key]?.trim()) return
+    setSavingKeys((current) => ({ ...current, [key]: true }))
+    setErrors((current) => ({ ...current, [key]: '' }))
+    try {
+      const setting = await updateApplicationSetting(token, key, strings[key], reasons[key].trim())
+      setPersistedStrings((current) => ({ ...current, [key]: setting.value as string }))
+      setReasons((current) => ({ ...current, [key]: '' }))
+      setStatuses((current) => ({ ...current, [key]: 'Saved' }))
+    } catch (cause) {
+      setErrors((current) => ({ ...current, [key]: cause instanceof Error ? cause.message : 'Failed to save' }))
+    } finally { setSavingKeys((current) => ({ ...current, [key]: false })) }
+  }
+
   return (
     <AdminPage labelledBy="settings-title">
       <AdminPageHeader
@@ -235,29 +316,94 @@ export function SettingsPage() {
           </p>
         }
       />
-      <div className="mx-auto mt-8 grid max-w-240 gap-8">
-        {controlGroups.map((group) => (
+      <div className="mx-auto mt-8 max-w-240">
+        <nav aria-label="Settings sections" className="border-admin-border-section mb-8 flex flex-wrap gap-2 border-b pb-3">
+          {tabs.map((item) => <button key={item.id} type="button" aria-current={tab === item.id ? 'page' : undefined} onClick={() => setTab(item.id)} className={`rounded-admin-input border px-4 py-2 font-medium ${tab === item.id ? 'border-admin-accent bg-admin-accent text-admin-button-ink' : 'border-admin-border-input text-admin-muted hover:text-admin-ink'}`}>{item.label}</button>)}
+        </nav>
+        {tab === 'defaults' && <section aria-label="Gameplay defaults">
+          <h2 className="text-admin-ink-strong text-xl font-semibold">Gameplay defaults</h2>
+          <div className="mt-4 grid gap-4">
+            {numericControls.filter((control) => !control.key.startsWith('game_xp_') && control.key !== 'friend_request_daily_limit' && !control.key.endsWith('emote_cooldown_ms')).map((control) => (
+              <form key={control.key} onSubmit={(event) => void saveNumber(event, control.key)}>
+                <AdminPanel>
+                  <h3 className="text-admin-ink-strong text-admin-heading">{control.title}</h3>
+                  <p className="text-admin-muted mt-2">{control.description}</p>
+                  <label className="text-admin-ink mt-4 grid gap-2 text-sm">Value
+                    <input type="number" min={control.min} max={control.max} step={control.key === 'default_turn_timer_seconds' ? 30 : 1} value={integers[control.key] ?? ''} disabled={!canWrite || loading || savingKeys[control.key] || integers[control.key] === undefined} onChange={(event) => setIntegers((current) => ({ ...current, [control.key]: Number(event.target.value) }))} className="border-admin-border-input bg-admin-canvas text-admin-ink rounded-admin-input border px-3 py-2" />
+                  </label>
+                  {canWrite && <label className="text-admin-ink mt-4 grid gap-2 text-sm">Reason for change
+                    <textarea value={reasons[control.key] ?? ''} onChange={(event) => setReasons((current) => ({ ...current, [control.key]: event.target.value }))} required className="border-admin-border-input bg-admin-canvas text-admin-ink rounded-admin-input border px-3 py-2" />
+                  </label>}
+                  {canWrite && <button type="submit" disabled={loading || savingKeys[control.key] || integers[control.key] === persistedIntegers[control.key] || !reasons[control.key]?.trim() || integers[control.key] < control.min || integers[control.key] > control.max || (control.key === 'default_turn_timer_seconds' && ![30, 60, 90, 120].includes(integers[control.key]))} className="bg-admin-accent text-admin-button-ink mt-4 rounded-admin-input px-5 py-2.5 font-bold disabled:opacity-50">Save {control.title}</button>}
+                  {errors[control.key] && <Notice variant="error">{errors[control.key]}</Notice>}
+                  {statuses[control.key] && <p role="status">{statuses[control.key]}</p>}
+                </AdminPanel>
+              </form>
+            ))}
+          </div>
+        </section>}
+        {tab === 'experience' && <section aria-label="Game XP rewards" className="mb-8">
+          <h2 className="text-admin-ink-strong text-xl font-semibold">Game XP rewards</h2>
+          <p className="text-admin-muted mt-1">Changes apply to games saved after the update. Practice games do not award XP.</p>
+          <div className="mt-4 grid gap-4">
+            {numericControls.filter((control) => control.key.startsWith('game_xp_') || control.key === 'friend_request_daily_limit' || control.key.endsWith('emote_cooldown_ms')).map((control) => (
+              <form key={control.key} aria-label={control.title} onSubmit={(event) => void saveNumber(event, control.key)}>
+                <AdminPanel>
+                  <h3 className="text-admin-ink-strong text-admin-heading">{control.title}</h3>
+                  <p className="text-admin-muted mt-2">{control.description}</p>
+                  <label className="text-admin-ink mt-4 grid gap-2 text-sm">{control.key.startsWith('game_xp_') ? 'XP amount' : control.key.endsWith('emote_cooldown_ms') ? 'Cooldown (ms)' : 'Requests per 24 hours'}
+                    <input type="number" min={control.min} max={control.max} value={integers[control.key] ?? ''} disabled={!canWrite || loading || savingKeys[control.key] || integers[control.key] === undefined} onChange={(event) => setIntegers((current) => ({ ...current, [control.key]: Number(event.target.value) }))} className="border-admin-border-input bg-admin-canvas text-admin-ink rounded-admin-input border px-3 py-2" />
+                  </label>
+                  {canWrite && <label className="text-admin-ink mt-4 grid gap-2 text-sm">Reason for change<textarea value={reasons[control.key] ?? ''} onChange={(event) => setReasons((current) => ({ ...current, [control.key]: event.target.value }))} required className="border-admin-border-input bg-admin-canvas text-admin-ink rounded-admin-input border px-3 py-2" /></label>}
+                  {canWrite && <button type="submit" disabled={loading || savingKeys[control.key] || integers[control.key] === persistedIntegers[control.key] || !reasons[control.key]?.trim() || integers[control.key] < control.min || integers[control.key] > control.max} className="bg-admin-accent text-admin-button-ink mt-4 rounded-admin-input px-5 py-2.5 font-bold disabled:opacity-50">Save {control.title}</button>}
+                  {errors[control.key] && <Notice variant="error">{errors[control.key]}</Notice>}
+                  {statuses[control.key] && <p role="status">{statuses[control.key]}</p>}
+                </AdminPanel>
+              </form>
+            ))}
+          </div>
+        </section>}
+        {tab === 'announcements' && <section aria-label="Announcement details">
+          <h2 className="text-admin-ink-strong text-xl font-semibold">Announcement details</h2>
+          <p className="text-admin-muted mt-1">The banner appears when enabled and within its optional UTC schedule. Save the message before enabling it.</p>
+          <div className="mt-4 grid gap-4">{([
+            ['announcement_message', 'Message', 'text'],
+            ['announcement_severity', 'Severity (info or warning)', 'select'],
+            ['announcement_start', 'Start (UTC)', 'datetime-local'],
+            ['announcement_end', 'End (UTC)', 'datetime-local'],
+          ] as const).map(([key, title, kind]) => <form key={key} onSubmit={(event) => void saveString(event, key)}><AdminPanel>
+            <label className="text-admin-ink grid gap-2 text-sm font-medium">{title}
+              {kind === 'select' ? <select value={strings[key] ?? 'info'} disabled={!canWrite || loading || strings[key] === undefined} onChange={(event) => setStrings((current) => ({ ...current, [key]: event.target.value }))} className="border-admin-border-input bg-admin-canvas text-admin-ink rounded-admin-input border px-3 py-2"><option value="info">Info</option><option value="warning">Warning</option></select> : <input type={kind} maxLength={key === 'announcement_message' ? 240 : undefined} value={kind === 'datetime-local' ? (strings[key] ?? '').slice(0, 16) : strings[key] ?? ''} disabled={!canWrite || loading || strings[key] === undefined} onChange={(event) => setStrings((current) => ({ ...current, [key]: kind === 'datetime-local' && event.target.value ? new Date(event.target.value).toISOString().replace('.000Z', 'Z') : event.target.value }))} className="border-admin-border-input bg-admin-canvas text-admin-ink rounded-admin-input border px-3 py-2" />}
+            </label>
+            {canWrite && <label className="text-admin-ink mt-4 grid gap-2 text-sm">Reason for change<textarea value={reasons[key] ?? ''} onChange={(event) => setReasons((current) => ({ ...current, [key]: event.target.value }))} required className="border-admin-border-input bg-admin-canvas text-admin-ink rounded-admin-input border px-3 py-2" /></label>}
+            {canWrite && <button type="submit" disabled={savingKeys[key] || strings[key] === undefined || strings[key] === persistedStrings[key] || !reasons[key]?.trim()} className="bg-admin-accent text-admin-button-ink mt-4 rounded-admin-input px-5 py-2.5 font-bold disabled:opacity-50">Save {title}</button>}
+            {errors[key] && <Notice variant="error">{errors[key]}</Notice>}{statuses[key] && <p role="status">{statuses[key]}</p>}
+          </AdminPanel></form>)}</div>
+        </section>}
+        {controlGroups.map((group, groupIndex) => ((groupIndex === 0 && tab === 'access') || (groupIndex === 1 && tab === 'matchmaking') || (groupIndex === 2 && tab === 'experience') || (groupIndex === 2 && tab === 'announcements')) && (
           <section
             key={group.title}
-            aria-labelledby={`settings-${group.title.toLowerCase().replaceAll(' ', '-')}`}
+            aria-labelledby={tab === 'announcements' ? 'settings-announcement-visibility' : `settings-${group.title.toLowerCase().replaceAll(' ', '-')}`}
+            className={tab === 'announcements' ? 'mt-8' : undefined}
           >
             <h2
-              id={`settings-${group.title.toLowerCase().replaceAll(' ', '-')}`}
+              id={tab === 'announcements' ? 'settings-announcement-visibility' : `settings-${group.title.toLowerCase().replaceAll(' ', '-')}`}
               className="text-admin-ink-strong text-xl font-semibold"
             >
-              {group.title}
+              {tab === 'announcements' ? 'Visibility' : group.title}
             </h2>
-            <p className="text-admin-muted mt-1">{group.description}</p>
+            <p className="text-admin-muted mt-1">{tab === 'announcements' ? 'Choose whether the announcement is visible to players during its scheduled window.' : group.description}</p>
             <div className="mt-4 grid gap-4">
-              {group.controls.map((control) => {
+              {group.controls.filter((control) => tab === 'announcements' ? control.key === 'announcement_enabled' : control.key !== 'announcement_enabled').map((control) => {
                 const enabled = settings[control.key]
                 const saving = savingKeys[control.key] ?? false
-                const dirty =
+      const dirty =
                   enabled !== undefined &&
                   (enabled !== persisted[control.key] ||
                     (control.key === 'daily_login' &&
                       JSON.stringify(dailyLoginXP) !==
-                        JSON.stringify(persistedDailyLoginXP)))
+                        JSON.stringify(persistedDailyLoginXP))) ||
+                  (control.key in integers && integers[control.key] !== persistedIntegers[control.key])
                 return (
                   <form
                     key={control.key}

@@ -47,6 +47,18 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApplicationControls"
 
+  /public-settings:
+    get:
+      summary: Get public announcements and room defaults
+      tags: [Application]
+      responses:
+        "200":
+          description: Player-facing settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicSettings"
+
   /guest:
     post:
       summary: Guest login
@@ -1495,6 +1507,31 @@ components:
           type: boolean
         emotes:
           type: boolean
+        player_emote_cooldown_ms:
+          type: integer
+          minimum: 250
+          maximum: 30000
+          description: Minimum interval between a seated player's emotes, in milliseconds.
+        spectator_emote_cooldown_ms:
+          type: integer
+          minimum: 250
+          maximum: 30000
+          description: Minimum interval between a spectator's emotes, in milliseconds.
+
+    PublicSettings:
+      type: object
+      required: [announcement, default_turn_timer_seconds]
+      properties:
+        announcement:
+          type: object
+          required: [enabled, message, severity]
+          properties:
+            enabled: { type: boolean }
+            message: { type: string }
+            severity: { type: string, enum: [info, warning] }
+        default_turn_timer_seconds:
+          type: integer
+          enum: [30, 60, 90, 120]
 
     MobileAuthResponse:
       type: object

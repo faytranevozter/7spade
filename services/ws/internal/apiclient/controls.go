@@ -37,7 +37,25 @@ type ApplicationControlsCache struct {
 
 	mu          sync.RWMutex
 	values      map[string]bool
+	cooldowns   map[string]time.Duration
 	lastSuccess time.Time
+}
+
+// EmoteCooldown returns the latest validated duration, or the supplied safe
+// default when the optional settings are missing or the cache has gone stale.
+func (c *ApplicationControlsCache) EmoteCooldown(key string, fallback time.Duration) time.Duration {
+	if c == nil {
+		return fallback
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if c.lastSuccess.IsZero() || c.now().Sub(c.lastSuccess) > c.maxStale {
+		return fallback
+	}
+	if value := c.cooldowns[key]; value > 0 {
+		return value
+	}
+	return fallback
 }
 
 func NewApplicationControlsCache(apiURL, Secret string) *ApplicationControlsCache {
@@ -76,9 +94,29 @@ func (c *ApplicationControlsCache) Refresh(ctx context.Context) error {
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		return fmt.Errorf("fetch application controls returned status %d", resp.StatusCode)
 	}
-	var values map[string]bool
-	if err := json.NewDecoder(resp.Body).Decode(&values); err != nil {
+	var raw map[string]json.RawMessage
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
 		return fmt.Errorf("decode application controls: %w", err)
+	}
+	values := make(map[string]bool)
+	for _, key := range []string{"new_registrations", "guest_access", "room_creation", "quick_play", "new_game_starts", "spectator_access", "emotes", "quick_play_casual", "quick_play_ranked"} {
+		if payload, ok := raw[key]; ok {
+			var enabled bool
+			if err := json.Unmarshal(payload, &enabled); err != nil {
+				return fmt.Errorf("invalid application control %q: %w", key, err)
+			}
+			values[key] = enabled
+		}
+	}
+	cooldowns := make(map[string]time.Duration)
+	for _, key := range []string{"player_emote_cooldown_ms", "spectator_emote_cooldown_ms"} {
+		if payload, ok := raw[key]; ok {
+			var millis int
+			if err := json.Unmarshal(payload, &millis); err != nil || millis < 250 || millis > 30000 {
+				return fmt.Errorf("invalid application control %q", key)
+			}
+			cooldowns[key] = time.Duration(millis) * time.Millisecond
+		}
 	}
 	for _, key := range requiredWSControls {
 		if _, ok := values[key]; !ok {
@@ -87,6 +125,7 @@ func (c *ApplicationControlsCache) Refresh(ctx context.Context) error {
 	}
 	c.mu.Lock()
 	c.values = values
+	c.cooldowns = cooldowns
 	c.lastSuccess = c.now()
 	c.mu.Unlock()
 	return nil

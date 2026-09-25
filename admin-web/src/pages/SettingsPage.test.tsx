@@ -26,6 +26,10 @@ afterEach(() => {
   vi.resetAllMocks()
 })
 
+function openSettingsTab(label: string) {
+  fireEvent.click(screen.getByRole('button', { name: label }))
+}
+
 test('administrator disables room creation with an audit reason', async () => {
   vi.mocked(getApplicationSettings).mockResolvedValue([
     { key: 'daily_login', type: 'boolean', value: true },
@@ -67,6 +71,7 @@ test('administrator disables room creation with an audit reason', async () => {
     </AuthContext.Provider>,
   )
 
+  openSettingsTab('Matchmaking')
   const toggle = await screen.findByRole('checkbox', {
     name: 'Room creation enabled',
   })
@@ -126,27 +131,17 @@ test('groups and displays all application controls', async () => {
     </AuthContext.Provider>,
   )
 
-  for (const group of [
-    'Account access',
-    'Rooms and games',
-    'Player experience',
-  ]) {
-    expect(screen.getByRole('heading', { name: group })).toBeInTheDocument()
-  }
-  for (const control of [
-    'New registrations',
-    'Guest access',
-    'Room creation',
-    'Quick Play',
-    'New game starts',
-    'Spectator access',
-    'Emotes',
-    'Daily login',
-  ]) {
-    expect(
-      await screen.findByRole('form', { name: control }),
-    ).toBeInTheDocument()
-  }
+  expect(screen.getByRole('heading', { name: 'Account access' })).toBeInTheDocument()
+  for (const control of ['New registrations', 'Guest access'])
+    expect(await screen.findByRole('form', { name: control })).toBeInTheDocument()
+  openSettingsTab('Matchmaking')
+  expect(screen.getByRole('heading', { name: 'Rooms and games' })).toBeInTheDocument()
+  for (const control of ['Room creation', 'Quick Play', 'New game starts'])
+    expect(await screen.findByRole('form', { name: control })).toBeInTheDocument()
+  openSettingsTab('Experience')
+  expect(screen.getByRole('heading', { name: 'Player experience' })).toBeInTheDocument()
+  for (const control of ['Spectator access', 'Emotes', 'Daily login'])
+    expect(await screen.findByRole('form', { name: control })).toBeInTheDocument()
 })
 
 test('administrator updates daily login XP settings', async () => {
@@ -162,6 +157,7 @@ test('administrator updates daily login XP settings', async () => {
     value: 80,
   })
   renderSettingsWithDailyLogin()
+  openSettingsTab('Experience')
 
   await waitFor(() => expect(screen.getByLabelText('Base XP')).toHaveValue(10))
   fireEvent.change(screen.getByLabelText('Base XP'), {
@@ -277,6 +273,7 @@ test('cards save independently and retain their own errors, drafts and status', 
       }),
   )
   renderSettings()
+  openSettingsTab('Matchmaking')
   const room = within(screen.getByRole('form', { name: 'Room creation' }))
   const quick = within(screen.getByRole('form', { name: 'Quick Play' }))
   await waitFor(() => expect(room.getByRole('checkbox')).toBeEnabled())
@@ -308,6 +305,7 @@ test('cards save independently and retain their own errors, drafts and status', 
 
 test('reason-only and reverted drafts cannot submit no-op saves', async () => {
   renderSettings()
+  openSettingsTab('Matchmaking')
   const form = screen.getByRole('form', { name: 'Room creation' })
   const card = within(form)
   await waitFor(() => expect(card.getByRole('checkbox')).toBeEnabled())
@@ -327,13 +325,49 @@ test('reason-only and reverted drafts cannot submit no-op saves', async () => {
 
 test('read-only administrators see persisted values without editing or saving', async () => {
   renderSettings(false)
+  openSettingsTab('Matchmaking')
   const form = screen.getByRole('form', { name: 'Room creation' })
   const card = within(form)
   await waitFor(() => expect(card.getByRole('checkbox')).toBeChecked())
   expect(card.getByRole('checkbox')).toBeDisabled()
   expect(card.getByText('Currently enabled')).toBeInTheDocument()
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
-  expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  expect(within(form).queryByRole('button')).not.toBeInTheDocument()
   fireEvent.submit(form)
   expect(updateApplicationSetting).not.toHaveBeenCalled()
+})
+
+test('experience section exposes separate player and spectator emote cooldowns', async () => {
+  vi.mocked(getApplicationSettings).mockResolvedValue([
+    { key: 'emotes', type: 'boolean', value: true },
+    { key: 'player_emote_cooldown_ms', type: 'integer', value: 1000 },
+    { key: 'spectator_emote_cooldown_ms', type: 'integer', value: 2000 },
+  ])
+  vi.mocked(updateApplicationSetting).mockResolvedValue({ key: 'player_emote_cooldown_ms', type: 'integer', value: 1500 })
+  renderSettingsWithDailyLogin()
+  openSettingsTab('Experience')
+  const player = within(screen.getByRole('form', { name: 'Player emote cooldown (ms)' }))
+  const spectator = within(screen.getByRole('form', { name: 'Spectator emote cooldown (ms)' }))
+  await waitFor(() => expect(player.getByRole('spinbutton')).toHaveValue(1000))
+  expect(player.getByRole('spinbutton', { name: 'Cooldown (ms)' })).toBeInTheDocument()
+  expect(spectator.getByRole('spinbutton', { name: 'Cooldown (ms)' })).toBeInTheDocument()
+  expect(spectator.getByRole('spinbutton')).toHaveValue(2000)
+  fireEvent.change(player.getByRole('spinbutton'), { target: { value: '1500' } })
+  fireEvent.change(player.getByRole('textbox'), { target: { value: 'Reduce emote spam' } })
+  fireEvent.click(player.getByRole('button', { name: 'Save Player emote cooldown (ms)' }))
+  await waitFor(() => expect(updateApplicationSetting).toHaveBeenCalledWith('token', 'player_emote_cooldown_ms', 1500, 'Reduce emote spam'))
+  expect(spectator.getByRole('spinbutton')).toHaveValue(2000)
+})
+
+test('announcements section separates visibility from announcement details', async () => {
+  vi.mocked(getApplicationSettings).mockResolvedValue([
+    { key: 'announcement_enabled', type: 'boolean', value: false },
+    { key: 'announcement_message', type: 'string', value: '' },
+  ])
+  renderSettingsWithDailyLogin()
+  openSettingsTab('Announcements')
+  expect(screen.getByRole('region', { name: 'Announcement details' })).toBeInTheDocument()
+  const visibility = screen.getByRole('region', { name: 'Visibility' })
+  expect(within(visibility).getByRole('form', { name: 'Maintenance announcement' })).toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: 'Player experience' })).not.toBeInTheDocument()
 })

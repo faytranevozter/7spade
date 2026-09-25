@@ -100,7 +100,16 @@ are JSON arrays or objects. Accepted keys are `daily_login`,
 setting's persisted type; the endpoint cannot change a setting's type. Daily
 Login XP values are independent integer settings and must be positive, while
 `daily_login_xp_max` must be at least `daily_login_xp_base`. Changes apply to the
-next claim without restarting the API. It returns the saved setting. Missing or
+next claim without restarting the API.
+
+Game XP settings `game_xp_participation` and `game_xp_winner_bonus` accept 0–1000.
+`game_xp_bot_games_enabled` controls whether registered players in games with
+bots receive game XP. Practice games remain excluded from history and XP.
+`friend_request_daily_limit` accepts 1–500 and applies per player over a
+24-hour rate-limit window when Redis is available.
+`player_emote_cooldown_ms` and `spectator_emote_cooldown_ms` accept 250–30000
+milliseconds; the WebSocket owner refreshes these controls every five seconds.
+The endpoint returns the saved setting. Missing or
 invalid fields return `400`; missing
 permissions return `403`. These bearer-authenticated mutations also require an
 MFA-verified session in production; CSRF-header validation applies to the

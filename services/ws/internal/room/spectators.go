@@ -109,7 +109,7 @@ func (room *room) handleSpectatorEmote(s *spectator, emote string) {
 
 	room.mu.Lock()
 	now := time.Now()
-	if !s.lastEmoteAt.IsZero() && now.Sub(s.lastEmoteAt) < spectatorEmoteCooldown {
+	if !s.lastEmoteAt.IsZero() && now.Sub(s.lastEmoteAt) < room.emoteCooldown("spectator_emote_cooldown_ms", spectatorEmoteCooldown) {
 		// Too soon after the last emote: silently drop to avoid spamming the
 		// room with spectator reactions.
 		room.mu.Unlock()

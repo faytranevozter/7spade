@@ -23,6 +23,8 @@ type StatsHandler struct {
 
 // Leaderboard is public: a ranked, paginated list of qualifying players.
 func (h StatsHandler) Leaderboard(c *gin.Context) {
+	minGames := h.minGames(c)
+	if minGames < 0 { return }
 	page := positiveQueryInt(c, "page", 1)
 	perPage := positiveQueryInt(c, "per_page", 10)
 	if perPage > 50 {
@@ -33,7 +35,7 @@ func (h StatsHandler) Leaderboard(c *gin.Context) {
 	if !ok {
 		return
 	}
-	entries, total, appliedSort, err := repository.GetLeaderboard(h.DB, page, perPage, h.MinGames, sort, seasonID)
+	entries, total, appliedSort, err := repository.GetLeaderboard(h.DB, page, perPage, minGames, sort, seasonID)
 	if err != nil {
 		log.Printf("stats: get leaderboard: %v", err)
 		JSONError(c, http.StatusInternalServerError, "Failed to load leaderboard")
@@ -43,10 +45,19 @@ func (h StatsHandler) Leaderboard(c *gin.Context) {
 		"entries":   entries,
 		"total":     total,
 		"page":      page,
-		"min_games": h.MinGames,
+		"min_games": minGames,
 		"sort":      appliedSort,
 		"season":    seasonID,
 	})
+}
+
+func (h StatsHandler) minGames(c *gin.Context) int {
+	if h.DB == nil { return h.MinGames }
+	var value int
+	if err := repository.ApplicationSetting(h.DB, "leaderboard_min_games", &value); err != nil {
+		return h.MinGames
+	}
+	return value
 }
 
 // Seasons is public: the list of seasons (newest first) for the leaderboard's
@@ -162,6 +173,8 @@ func registeredUserID(c *gin.Context) (uuid.UUID, bool) {
 }
 
 func (h StatsHandler) Me(c *gin.Context) {
+	minGames := h.minGames(c)
+	if minGames < 0 { return }
 	claims, ok := middleware.ClaimsFromContext(c)
 	if !ok {
 		JSONError(c, http.StatusUnauthorized, "Authentication required")
@@ -176,7 +189,7 @@ func (h StatsHandler) Me(c *gin.Context) {
 	if !ok {
 		return
 	}
-	stats, found, err := repository.GetUserStats(h.DB, userID, h.MinGames, seasonID)
+	stats, found, err := repository.GetUserStats(h.DB, userID, minGames, seasonID)
 	if err != nil {
 		log.Printf("stats: get user stats (me): %v", err)
 		JSONError(c, http.StatusInternalServerError, "Failed to load stats")
@@ -206,6 +219,8 @@ func (h StatsHandler) Me(c *gin.Context) {
 // User is public: the same body shape as Me for a given user id. 404 when the
 // user does not exist or has never played a recorded game.
 func (h StatsHandler) User(c *gin.Context) {
+	minGames := h.minGames(c)
+	if minGames < 0 { return }
 	userID, err := uuid.Parse(c.Param("id"))
 	if err != nil {
 		JSONError(c, http.StatusBadRequest, "Invalid user ID")
@@ -215,7 +230,7 @@ func (h StatsHandler) User(c *gin.Context) {
 	if !ok {
 		return
 	}
-	stats, found, err := repository.GetUserStats(h.DB, userID, h.MinGames, seasonID)
+	stats, found, err := repository.GetUserStats(h.DB, userID, minGames, seasonID)
 	if err != nil {
 		log.Printf("stats: get user stats: %v", err)
 		JSONError(c, http.StatusInternalServerError, "Failed to load stats")

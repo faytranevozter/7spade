@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/faytranevozter/7spade/services/admin-api/internal/model"
 	"github.com/gin-gonic/gin"
@@ -13,17 +14,33 @@ import (
 const dailyLoginSettingKey = "daily_login"
 
 var applicationSettingKeys = map[string]bool{
-	"daily_login":         true,
-	"daily_login_xp_base": true,
-	"daily_login_xp_step": true,
-	"daily_login_xp_max":  true,
-	"new_registrations":   true,
-	"guest_access":        true,
-	"room_creation":       true,
-	"quick_play":          true,
-	"new_game_starts":     true,
-	"spectator_access":    true,
-	"emotes":              true,
+	"daily_login":                 true,
+	"daily_login_xp_base":         true,
+	"daily_login_xp_step":         true,
+	"daily_login_xp_max":          true,
+	"quick_play_casual":           true,
+	"quick_play_ranked":           true,
+	"announcement_enabled":        true,
+	"quick_play_cooldown_ms":      true,
+	"leaderboard_min_games":       true,
+	"default_turn_timer_seconds":  true,
+	"announcement_message":        true,
+	"announcement_severity":       true,
+	"announcement_start":          true,
+	"announcement_end":            true,
+	"game_xp_participation":       true,
+	"game_xp_winner_bonus":        true,
+	"game_xp_bot_games_enabled":   true,
+	"friend_request_daily_limit":  true,
+	"player_emote_cooldown_ms":    true,
+	"spectator_emote_cooldown_ms": true,
+	"new_registrations":           true,
+	"guest_access":                true,
+	"room_creation":               true,
+	"quick_play":                  true,
+	"new_game_starts":             true,
+	"spectator_access":            true,
+	"emotes":                      true,
 }
 
 func (h *AdminHandler) ListApplicationSettings(c *gin.Context) {
@@ -82,6 +99,10 @@ func (h *AdminHandler) updateApplicationSetting(c *gin.Context, key string) {
 		jsonError(c, http.StatusBadRequest, "Value does not match setting type")
 		return
 	}
+	if !validOperationalSetting(key, value) {
+		jsonError(c, http.StatusBadRequest, "Value is outside the allowed range")
+		return
+	}
 	if strings.HasPrefix(key, "daily_login_xp_") {
 		valid, err := h.validDailyLoginXP(c, key, value)
 		if err != nil {
@@ -129,6 +150,41 @@ func validSettingValue(settingType string, value json.RawMessage) bool {
 		}
 	}
 	return false
+}
+
+func validOperationalSetting(key string, value json.RawMessage) bool {
+	var number int
+	switch key {
+	case "game_xp_participation", "game_xp_winner_bonus":
+		return json.Unmarshal(value, &number) == nil && number >= 0 && number <= 1000
+	case "friend_request_daily_limit":
+		return json.Unmarshal(value, &number) == nil && number >= 1 && number <= 500
+	case "player_emote_cooldown_ms", "spectator_emote_cooldown_ms":
+		return json.Unmarshal(value, &number) == nil && number >= 250 && number <= 30000
+	case "leaderboard_min_games":
+		return json.Unmarshal(value, &number) == nil && number >= 0 && number <= 100
+	case "quick_play_cooldown_ms":
+		return json.Unmarshal(value, &number) == nil && number >= 1000 && number <= 60000
+	case "default_turn_timer_seconds":
+		return json.Unmarshal(value, &number) == nil && (number == 30 || number == 60 || number == 90 || number == 120)
+	case "announcement_message":
+		var message string
+		return json.Unmarshal(value, &message) == nil && len([]rune(message)) <= 240
+	case "announcement_severity":
+		var severity string
+		return json.Unmarshal(value, &severity) == nil && (severity == "info" || severity == "warning")
+	case "announcement_start", "announcement_end":
+		var timestamp string
+		if json.Unmarshal(value, &timestamp) != nil {
+			return false
+		}
+		if timestamp == "" {
+			return true
+		}
+		_, err := time.Parse(time.RFC3339, timestamp)
+		return err == nil
+	}
+	return true
 }
 
 func (h *AdminHandler) validDailyLoginXP(c *gin.Context, changedKey string, changedValue json.RawMessage) (bool, error) {

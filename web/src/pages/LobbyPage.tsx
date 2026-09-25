@@ -32,6 +32,7 @@ import { claimLoginStreak, getLoginStreak, type LoginStreakResponse } from '../a
 import { DailyLoginCard } from '../components/DailyLoginCard'
 import { DailyLoginXPModal } from '../components/DailyLoginXPModal'
 import { useApplicationControls } from '../hooks/useApplicationControls'
+import { usePublicSettings } from '../hooks/usePublicSettings'
 
 const TIMER_OPTIONS: ReadonlyArray<30 | 60 | 90 | 120> = [30, 60, 90, 120]
 const BOT_DIFFICULTY_OPTIONS: ReadonlyArray<BotDifficulty> = ['easy', 'medium', 'hard']
@@ -124,6 +125,17 @@ export function LobbyPage() {
   const [toasts, setToasts] = useState<Toast[]>([])
   const [myRating, setMyRating] = useState<number | null>(null)
   const applicationControls = useApplicationControls()
+  const publicSettings = usePublicSettings()
+  useEffect(() => {
+    const selected = publicSettings?.default_turn_timer_seconds
+    if (selected && TIMER_OPTIONS.includes(selected)) {
+      const id = window.setTimeout(() => {
+        setTimer(selected)
+        setPracticeTimer(selected)
+      }, 0)
+      return () => window.clearTimeout(id)
+    }
+  }, [publicSettings?.default_turn_timer_seconds])
   const toastIdRef = useRef(0)
   const loginStreakRequestRef = useRef(0)
 
@@ -431,7 +443,7 @@ export function LobbyPage() {
   }
 
   const handleQuickPlay = async () => {
-    if (isQuickPlaying || applicationControls?.quick_play === false) return
+    if (isQuickPlaying || applicationControls?.quick_play === false || applicationControls?.quick_play_casual === false) return
     setIsQuickPlaying(true)
     try {
       const joined = await postQuickPlay(token)
@@ -445,7 +457,7 @@ export function LobbyPage() {
   }
 
   const handleRankedQuickPlay = async () => {
-    if (isRankedQuickPlaying || applicationControls?.quick_play === false) return
+    if (isRankedQuickPlaying || applicationControls?.quick_play === false || applicationControls?.quick_play_ranked === false) return
     if (isGuest) {
       pushToast({ tone: 'error', title: 'Ranked Quick Play unavailable', body: 'Sign in to use rating-based matchmaking.' })
       return
@@ -550,22 +562,22 @@ export function LobbyPage() {
           <button
             type="button"
             onClick={() => void handleQuickPlay()}
-            disabled={isQuickPlaying || applicationControls?.quick_play === false}
+            disabled={isQuickPlaying || applicationControls?.quick_play === false || applicationControls?.quick_play_casual === false}
             className="group cursor-pointer rounded-spade-lg border border-spade-cream/10 bg-spade-bg/55 p-4 text-left transition hover:border-spade-gold/30 hover:bg-spade-gold/5 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-spade-cream/10 disabled:hover:bg-spade-bg/55"
           >
             <span className="text-lg">⚡</span>
             <h4 className="mt-1 text-sm font-medium text-spade-cream group-hover:text-spade-gold-light group-disabled:text-spade-gray-3">{isQuickPlaying ? 'Finding…' : 'Quick Play'}</h4>
-            <p className="mt-0.5 text-[11px] text-spade-gray-3">{applicationControls?.quick_play === false ? 'Temporarily unavailable' : 'Find a match instantly'}</p>
+            <p className="mt-0.5 text-[11px] text-spade-gray-3">{applicationControls?.quick_play === false || applicationControls?.quick_play_casual === false ? 'Temporarily unavailable' : 'Find a match instantly'}</p>
           </button>
           <button
             type="button"
             onClick={() => void handleRankedQuickPlay()}
-            disabled={isRankedQuickPlaying || isGuest || applicationControls?.quick_play === false}
+            disabled={isRankedQuickPlaying || isGuest || applicationControls?.quick_play === false || applicationControls?.quick_play_ranked === false}
             className="group cursor-pointer rounded-spade-lg border border-spade-cream/10 bg-spade-bg/55 p-4 text-left transition hover:border-spade-gold/30 hover:bg-spade-gold/5 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-spade-cream/10 disabled:hover:bg-spade-bg/55"
           >
             <span className="text-lg">🏆</span>
             <h4 className="mt-1 text-sm font-medium text-spade-cream group-hover:text-spade-gold-light group-disabled:text-spade-gray-3">{isRankedQuickPlaying ? 'Finding…' : 'Ranked'}</h4>
-            <p className="mt-0.5 text-[11px] text-spade-gray-3">{applicationControls?.quick_play === false ? 'Ranked matchmaking is temporarily unavailable' : isGuest ? 'Sign in to play ranked' : 'Competitive matchmaking'}</p>
+            <p className="mt-0.5 text-[11px] text-spade-gray-3">{applicationControls?.quick_play === false || applicationControls?.quick_play_ranked === false ? 'Ranked matchmaking is temporarily unavailable' : isGuest ? 'Sign in to play ranked' : 'Competitive matchmaking'}</p>
           </button>
           <button
             type="button"
