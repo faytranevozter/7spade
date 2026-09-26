@@ -10,6 +10,12 @@ export type ApplicationControls = {
   new_game_starts: boolean
   spectator_access: boolean
   emotes: boolean
+  oauth_google_enabled?: boolean
+  oauth_github_enabled?: boolean
+  oauth_telegram_enabled?: boolean
+  oauth_google_configured?: boolean
+  oauth_github_configured?: boolean
+  oauth_telegram_configured?: boolean
 }
 
 export function getApplicationControls(): Promise<ApplicationControls> {

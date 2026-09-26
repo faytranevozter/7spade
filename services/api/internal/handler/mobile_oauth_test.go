@@ -50,12 +50,18 @@ func TestMobileTelegramRejectsMissingOrBlankIDToken(t *testing.T) {
 }
 
 func TestMobileTelegramRejectsUnconfiguredProvider(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	mock.ExpectQuery("SELECT .* FROM feature_settings").WithArgs("oauth_telegram_enabled").WillReturnRows(sqlmock.NewRows([]string{"enabled"}).AddRow(true))
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/auth/mobile/telegram", strings.NewReader(`{"id_token":"signed-token"}`))
 	c.Request.Header.Set("Content-Type", "application/json")
 
-	(OAuthHandler{}).MobileTelegram(c)
+	(OAuthHandler{DB: db}).MobileTelegram(c)
 
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want %d (body: %s)", w.Code, http.StatusServiceUnavailable, w.Body.String())
@@ -64,8 +70,15 @@ func TestMobileTelegramRejectsUnconfiguredProvider(t *testing.T) {
 }
 
 func TestMobileTelegramRejectsInvalidOrExpiredToken(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	mock.ExpectQuery("SELECT .* FROM feature_settings").WithArgs("oauth_telegram_enabled").WillReturnRows(sqlmock.NewRows([]string{"enabled"}).AddRow(true))
 	var gotJWKSURL, gotIssuer, gotAudience, gotToken string
 	h := OAuthHandler{
+		DB: db,
 		Providers: map[string]OAuthProviderConfig{
 			"telegram": {ClientID: "bot-id", JWKSURL: "https://oauth.telegram.org/.well-known/jwks.json", Issuer: "https://oauth.telegram.org"},
 		},
@@ -91,7 +104,14 @@ func TestMobileTelegramRejectsInvalidOrExpiredToken(t *testing.T) {
 }
 
 func TestMobileTelegramRejectsMissingSubject(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	mock.ExpectQuery("SELECT .* FROM feature_settings").WithArgs("oauth_telegram_enabled").WillReturnRows(sqlmock.NewRows([]string{"enabled"}).AddRow(true))
 	h := OAuthHandler{
+		DB:        db,
 		Providers: map[string]OAuthProviderConfig{"telegram": {ClientID: "bot-id"}},
 		VerifyIDToken: func(_ context.Context, _ string, _ string, _ string, _ string) (map[string]any, error) {
 			return map[string]any{"first_name": "Ada"}, nil
@@ -116,6 +136,7 @@ func TestMobileTelegramMapsClaimsAndIssuesMobileSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	mock.ExpectQuery("SELECT .* FROM feature_settings").WithArgs("oauth_telegram_enabled").WillReturnRows(sqlmock.NewRows([]string{"enabled"}).AddRow(true))
 
 	userID := uuid.New()
 	longName := strings.Repeat("A", 60)
@@ -179,6 +200,7 @@ func TestMobileTelegramRejectsExistingEmailAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	mock.ExpectQuery("SELECT .* FROM feature_settings").WithArgs("oauth_telegram_enabled").WillReturnRows(sqlmock.NewRows([]string{"enabled"}).AddRow(true))
 
 	mock.ExpectBegin()
 	mock.ExpectExec("SELECT pg_advisory_xact_lock").WithArgs("telegram:telegram-user").WillReturnResult(sqlmock.NewResult(0, 1))
@@ -216,6 +238,7 @@ func TestMobileTelegramRejectsDisabledRegistrations(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	mock.ExpectQuery("SELECT .* FROM feature_settings").WithArgs("oauth_telegram_enabled").WillReturnRows(sqlmock.NewRows([]string{"enabled"}).AddRow(true))
 
 	mock.ExpectBegin()
 	mock.ExpectExec("SELECT pg_advisory_xact_lock").WithArgs("telegram:telegram-user").WillReturnResult(sqlmock.NewResult(0, 1))
@@ -252,6 +275,7 @@ func TestMobileTelegramFallsBackToProviderIdentityAndRejectsSuspendedAccount(t *
 		t.Fatal(err)
 	}
 	defer db.Close()
+	mock.ExpectQuery("SELECT .* FROM feature_settings").WithArgs("oauth_telegram_enabled").WillReturnRows(sqlmock.NewRows([]string{"enabled"}).AddRow(true))
 
 	userID := uuid.New()
 	mock.ExpectBegin()
@@ -290,7 +314,14 @@ func TestMobileTelegramFallsBackToProviderIdentityAndRejectsSuspendedAccount(t *
 }
 
 func TestMobileGoogleRejectsUnverifiedEmail(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	mock.ExpectQuery("SELECT .* FROM feature_settings").WithArgs("oauth_google_enabled").WillReturnRows(sqlmock.NewRows([]string{"enabled"}).AddRow(true))
 	h := OAuthHandler{
+		DB: db,
 		Providers: map[string]OAuthProviderConfig{
 			"google": {ClientID: "server-client"},
 		},

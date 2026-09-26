@@ -99,12 +99,31 @@ func NewOAuthHandler(db *sql.DB, rdb *cache.RedisClient, cfg *config.Config) OAu
 	return h
 }
 
+// providerEnabled guards both authorization and completion paths. A disabled
+// provider never exchanges a code or ID token, even if authorization started
+// before an administrator changed the switch.
+func (h OAuthHandler) providerEnabled(c *gin.Context, name string) bool {
+	enabled, err := repository.FeatureSettingEnabled(h.DB, "oauth_"+name+"_enabled")
+	if err != nil {
+		JSONError(c, http.StatusInternalServerError, "Failed to load sign-in settings")
+		return false
+	}
+	if !enabled {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": name + " sign-in is temporarily unavailable", "code": "feature_disabled"})
+		return false
+	}
+	return true
+}
+
 func (h OAuthHandler) MobileGoogle(c *gin.Context) {
 	var req struct {
 		IDToken string `json:"id_token"`
 	}
 	if c.ShouldBindJSON(&req) != nil || strings.TrimSpace(req.IDToken) == "" {
 		JSONError(c, http.StatusBadRequest, "id_token is required")
+		return
+	}
+	if !h.providerEnabled(c, "google") {
 		return
 	}
 	cfg, ok := h.Providers["google"]
@@ -154,6 +173,9 @@ func (h OAuthHandler) MobileTelegram(c *gin.Context) {
 	}
 	if c.ShouldBindJSON(&req) != nil || strings.TrimSpace(req.IDToken) == "" {
 		JSONError(c, http.StatusBadRequest, "id_token is required")
+		return
+	}
+	if !h.providerEnabled(c, "telegram") {
 		return
 	}
 	cfg, ok := h.Providers["telegram"]
@@ -241,7 +263,10 @@ func (h OAuthHandler) URL(c *gin.Context) {
 		JSONError(c, http.StatusNotFound, "unknown provider")
 		return
 	}
-	if cfg.ClientID == "" || cfg.RedirectURL == "" {
+	if !h.providerEnabled(c, providerName) {
+		return
+	}
+	if cfg.ClientID == "" || cfg.ClientSecret == "" || cfg.RedirectURL == "" {
 		JSONError(c, http.StatusServiceUnavailable, fmt.Sprintf("%s OAuth is not configured", cfg.Name))
 		return
 	}
@@ -297,6 +322,9 @@ func (h OAuthHandler) Callback(c *gin.Context) {
 	cfg, ok := h.Providers[providerName]
 	if !ok {
 		JSONError(c, http.StatusNotFound, "unknown provider")
+		return
+	}
+	if !h.providerEnabled(c, providerName) {
 		return
 	}
 	var req oauthCallbackRequest

@@ -225,6 +225,22 @@ function renderSettingsWithDailyLogin() {
   )
 }
 
+test('admin can disable one OAuth provider with an audit reason', async () => {
+  vi.mocked(getApplicationSettings).mockResolvedValue([
+    { key: 'oauth_google_enabled', type: 'boolean', value: true },
+    { key: 'oauth_github_enabled', type: 'boolean', value: true },
+    { key: 'oauth_telegram_enabled', type: 'boolean', value: true },
+  ])
+  vi.mocked(updateApplicationSetting).mockResolvedValue({ key: 'oauth_google_enabled', type: 'boolean', value: false })
+  renderSettingsWithDailyLogin()
+  const google = await screen.findByRole('form', { name: 'Google sign-in' })
+  fireEvent.click(within(google).getByRole('checkbox', { name: 'Google sign-in enabled' }))
+  fireEvent.change(within(google).getByRole('textbox', { name: 'Google sign-in reason for change' }), { target: { value: 'Provider outage' } })
+  fireEvent.click(within(google).getByRole('button', { name: 'Save Google sign-in' }))
+  await waitFor(() => expect(updateApplicationSetting).toHaveBeenCalledWith('token', 'oauth_google_enabled', false, 'Provider outage'))
+  expect(within(screen.getByRole('form', { name: 'GitHub sign-in' })).getByRole('checkbox')).toBeChecked()
+})
+
 function renderSettings(canWrite = true) {
   vi.mocked(getApplicationSettings).mockResolvedValue([
     { key: 'room_creation', type: 'boolean', value: true },

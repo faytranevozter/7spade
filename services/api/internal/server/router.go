@@ -54,6 +54,7 @@ func NewRouter(cfg *config.Config, db *sql.DB, rdb *cache.RedisClient) *gin.Engi
 	skinHandler := handler.SkinHandler{DB: db}
 	eventHandler := handler.EventHandler{DB: db, AppTimezone: appTimezone}
 	oauthHandler := handler.NewOAuthHandler(db, rdb, cfg)
+	featureSettingHandler.OAuthProviders = oauthHandler.Providers
 	friendsHandler := handler.FriendsHandler{DB: db, Redis: rdb}
 
 	window := time.Duration(cfg.RateLimitWindowSeconds) * time.Second

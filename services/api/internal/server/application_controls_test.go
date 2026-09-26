@@ -37,6 +37,10 @@ func TestInternalApplicationControlsRequiresSharedSecret(t *testing.T) {
 		mock.ExpectQuery("SELECT .*value.* FROM feature_settings").WithArgs(key).
 			WillReturnRows(sqlmock.NewRows([]string{"enabled"}).AddRow(true))
 	}
+	for _, key := range []string{"oauth_google_enabled", "oauth_github_enabled", "oauth_telegram_enabled"} {
+		mock.ExpectQuery("SELECT .* FROM feature_settings").WithArgs(key).
+			WillReturnRows(sqlmock.NewRows([]string{"enabled"}).AddRow(true))
+	}
 	req := httptest.NewRequest(http.MethodGet, "/internal/application-controls", nil)
 	req.Header.Set("X-Internal-Secret", "shared-secret")
 	authorized := httptest.NewRecorder()

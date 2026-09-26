@@ -49,6 +49,13 @@ new registrations, guest sessions, room creation, quick play, new game starts,
 spectator access, and emotes. Player clients use this to disable unavailable
 entry points, but the API and WebSocket owner remain authoritative.
 
+The response also includes `oauth_{google,github,telegram}_enabled` and
+`oauth_{google,github,telegram}_configured` booleans. A provider is available
+only when both are true. Credential values are never returned. Disabling a
+provider rejects web authorization URLs and callbacks, and native Google or
+Telegram token exchanges, with `503` and `code: "feature_disabled"`. Existing
+player sessions and email/password sign-in remain available.
+
 The response also includes `player_emote_cooldown_ms` and
 `spectator_emote_cooldown_ms`. The WebSocket owner refreshes these settings
 alongside availability controls and silently drops emotes sent too quickly.

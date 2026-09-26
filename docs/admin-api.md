@@ -109,6 +109,11 @@ bots receive game XP. Practice games remain excluded from history and XP.
 24-hour rate-limit window when Redis is available.
 `player_emote_cooldown_ms` and `spectator_emote_cooldown_ms` accept 250–30000
 milliseconds; the WebSocket owner refreshes these controls every five seconds.
+`oauth_google_enabled`, `oauth_github_enabled`, and `oauth_telegram_enabled`
+control new sign-in attempts through each provider, including in-flight web
+callbacks and native token exchanges. Credential configuration is reported by
+the player API's public `/application-controls` response; the admin setting
+changes availability but cannot configure provider credentials.
 The endpoint returns the saved setting. Missing or
 invalid fields return `400`; missing
 permissions return `403`. These bearer-authenticated mutations also require an

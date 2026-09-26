@@ -16,5 +16,8 @@ INSERT INTO feature_settings (key, type, value) VALUES
     ('game_xp_bot_games_enabled', 'boolean', 'true'::jsonb),
     ('friend_request_daily_limit', 'integer', '30'::jsonb),
     ('player_emote_cooldown_ms', 'integer', '1000'::jsonb),
-    ('spectator_emote_cooldown_ms', 'integer', '2000'::jsonb)
+    ('spectator_emote_cooldown_ms', 'integer', '2000'::jsonb),
+    ('oauth_google_enabled', 'boolean', 'true'::jsonb),
+    ('oauth_github_enabled', 'boolean', 'true'::jsonb),
+    ('oauth_telegram_enabled', 'boolean', 'true'::jsonb)
 ON CONFLICT (key) DO NOTHING;

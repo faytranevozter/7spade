@@ -1507,6 +1507,18 @@ components:
           type: boolean
         emotes:
           type: boolean
+        oauth_google_enabled:
+          type: boolean
+        oauth_github_enabled:
+          type: boolean
+        oauth_telegram_enabled:
+          type: boolean
+        oauth_google_configured:
+          type: boolean
+        oauth_github_configured:
+          type: boolean
+        oauth_telegram_configured:
+          type: boolean
         player_emote_cooldown_ms:
           type: integer
           minimum: 250

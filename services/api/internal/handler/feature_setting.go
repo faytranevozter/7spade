@@ -53,7 +53,8 @@ func (h FeatureSettingHandler) PublicSettings(c *gin.Context) {
 }
 
 type FeatureSettingHandler struct {
-	DB *sql.DB
+	DB             *sql.DB
+	OAuthProviders map[string]OAuthProviderConfig
 }
 
 func (h FeatureSettingHandler) ApplicationControls(c *gin.Context) {
@@ -84,6 +85,17 @@ func (h FeatureSettingHandler) ApplicationControls(c *gin.Context) {
 	response := gin.H{}
 	for key, value := range controls {
 		response[key] = value
+	}
+	for _, name := range []string{"google", "github", "telegram"} {
+		key := "oauth_" + name + "_enabled"
+		enabled, err := repository.FeatureSettingEnabled(h.DB, key)
+		if err != nil {
+			JSONError(c, http.StatusInternalServerError, "Failed to load sign-in settings")
+			return
+		}
+		config := h.OAuthProviders[name]
+		response[key] = enabled
+		response["oauth_"+name+"_configured"] = config.ClientID != "" && config.ClientSecret != "" && config.RedirectURL != ""
 	}
 	for _, key := range []string{"player_emote_cooldown_ms", "spectator_emote_cooldown_ms"} {
 		var value int

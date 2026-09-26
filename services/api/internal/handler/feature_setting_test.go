@@ -70,6 +70,51 @@ func TestNilFeatureLookupWithoutDatabaseFailsClosed(t *testing.T) {
 	}
 }
 
+func TestDisabledOAuthProviderRejectsBeforeAuthorizationOrExchange(t *testing.T) {
+	for _, flow := range []string{"url", "callback", "mobile-google", "mobile-telegram"} {
+		t.Run(flow, func(t *testing.T) {
+			db, mock, err := sqlmock.New()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			provider := "google"
+			if flow == "mobile-telegram" {
+				provider = "telegram"
+			}
+			mock.ExpectQuery("SELECT .* FROM feature_settings").WithArgs("oauth_" + provider + "_enabled").WillReturnRows(sqlmock.NewRows([]string{"enabled"}).AddRow(false))
+			h := OAuthHandler{DB: db, Providers: map[string]OAuthProviderConfig{provider: {Name: provider, ClientID: "id", ClientSecret: "secret", RedirectURL: "https://example.com/callback"}}}
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Params = gin.Params{{Key: "provider", Value: provider}}
+			if flow == "url" {
+				c.Request = httptest.NewRequest(http.MethodGet, "/auth/"+provider+"/url", nil)
+				h.URL(c)
+			} else {
+				body := `{"code":"code","state":"state"}`
+				if flow != "callback" {
+					body = `{"id_token":"token"}`
+				}
+				c.Request = httptest.NewRequest(http.MethodPost, "/auth/"+provider+"/callback", strings.NewReader(body))
+				switch flow {
+				case "callback":
+					h.Callback(c)
+				case "mobile-google":
+					h.MobileGoogle(c)
+				case "mobile-telegram":
+					h.MobileTelegram(c)
+				}
+			}
+			if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), `"code":"feature_disabled"`) {
+				t.Fatalf("response = %d %s", w.Code, w.Body.String())
+			}
+			if err := mock.ExpectationsWereMet(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func TestOAuthRegistrationControl(t *testing.T) {
 	for _, flow := range []string{"web", "google", "telegram"} {
 		for _, account := range []string{"new", "existing", "email"} {
@@ -85,6 +130,7 @@ func TestOAuthRegistrationControl(t *testing.T) {
 					provider = "telegram"
 				}
 				profile := repository.OAuthProfile{Provider: provider, ProviderUserID: "identity", Email: "alice@example.com", DisplayName: "Alice"}
+				mock.ExpectQuery("SELECT \\(value #>> '\\{\\}'\\)::boolean FROM feature_settings").WithArgs("oauth_" + provider + "_enabled").WillReturnRows(sqlmock.NewRows([]string{"enabled"}).AddRow(true))
 				mock.ExpectBegin()
 				mock.ExpectExec("SELECT pg_advisory_xact_lock").WithArgs(provider + ":identity").WillReturnResult(sqlmock.NewResult(0, 1))
 				q := mock.ExpectQuery("SELECT user_id FROM user_providers").WithArgs(provider, "identity")
@@ -270,20 +316,27 @@ func TestApplicationControlsIncludesWSControls(t *testing.T) {
 		mock.ExpectQuery("SELECT .*value.* FROM feature_settings").WithArgs(key).
 			WillReturnRows(sqlmock.NewRows([]string{"enabled"}).AddRow(true))
 	}
+	for _, key := range []string{"oauth_google_enabled", "oauth_github_enabled", "oauth_telegram_enabled"} {
+		mock.ExpectQuery("SELECT .* FROM feature_settings").WithArgs(key).
+			WillReturnRows(sqlmock.NewRows([]string{"enabled"}).AddRow(true))
+	}
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	FeatureSettingHandler{DB: db}.ApplicationControls(c)
+	FeatureSettingHandler{DB: db, OAuthProviders: map[string]OAuthProviderConfig{"google": {ClientID: "id", ClientSecret: "secret", RedirectURL: "https://example.com/callback"}}}.ApplicationControls(c)
 	if w.Code != http.StatusOK {
 		t.Fatalf("response = %d %s", w.Code, w.Body.String())
 	}
-	var controls map[string]bool
+	var controls map[string]any
 	if err := json.Unmarshal(w.Body.Bytes(), &controls); err != nil {
 		t.Fatal(err)
 	}
 	for _, key := range keys {
-		if !controls[key] {
+		if controls[key] != true {
 			t.Fatalf("control %q missing or disabled in %+v", key, controls)
 		}
+	}
+	if controls["oauth_google_configured"] != true || controls["oauth_github_configured"] != false || controls["oauth_google_enabled"] != true {
+		t.Fatalf("provider status = %+v", controls)
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatal(err)

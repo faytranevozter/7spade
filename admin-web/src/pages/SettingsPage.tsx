@@ -52,6 +52,11 @@ const controlGroups = [
         description:
           'Controls creation of new guest sessions. Existing guest sessions remain valid.',
       },
+      ...(['Google', 'GitHub', 'Telegram'] as const).map((provider) => ({
+        key: `oauth_${provider.toLowerCase()}_enabled`,
+        title: `${provider} sign-in`,
+        description: `Allow ${provider} sign-in when its server credentials are configured. Email/password sign-in remains available.`,
+      })),
     ],
   },
   {
@@ -146,7 +151,32 @@ export function SettingsPage() {
   const [error, setError] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [statuses, setStatuses] = useState<Record<string, string>>({})
+  const [providerConfiguration, setProviderConfiguration] = useState<Record<string, boolean>>({})
   const canWrite = admin?.permissions.includes('settings.write') ?? false
+
+  useEffect(() => {
+    if (tab !== 'access') return
+    let cancelled = false
+    const refresh = () => {
+      fetch(`${import.meta.env.VITE_API_URL ?? 'http://localhost:8080'}/application-controls`)
+        .then((response) => {
+          if (!response.ok) throw new Error('Provider status unavailable')
+          return response.json() as Promise<Record<string, boolean>>
+        })
+        .then((controls) => {
+          if (!cancelled) setProviderConfiguration(controls)
+        })
+        .catch(() => {
+          if (!cancelled) setProviderConfiguration({})
+        })
+    }
+    refresh()
+    window.addEventListener('focus', refresh)
+    return () => {
+      cancelled = true
+      window.removeEventListener('focus', refresh)
+    }
+  }, [tab])
 
   useEffect(() => {
     if (!token) return
@@ -422,6 +452,13 @@ export function SettingsPage() {
                           <p className="text-admin-muted mt-2 max-w-2xl leading-relaxed">
                             {control.description}
                           </p>
+                          {control.key.startsWith('oauth_') && <p className="text-admin-muted mt-2 text-sm">
+                            {providerConfiguration[control.key.replace('_enabled', '_configured')] === undefined
+                              ? 'Server configuration unknown'
+                              : providerConfiguration[control.key.replace('_enabled', '_configured')]
+                                ? 'Server configured'
+                                : 'Server credentials missing'}
+                          </p>}
                           <p className="text-admin-muted mt-2 text-sm">
                             {persisted[control.key] === undefined
                               ? loading
