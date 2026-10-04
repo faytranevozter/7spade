@@ -381,7 +381,7 @@ func TestEventCheckInAwardsXPAndSpadesTogetherAndRollsBack(t *testing.T) {
 	if _, err := ClaimEventCheckIn(db, "shared-claim", id, now, time.UTC); err == nil {
 		t.Fatal("claim succeeded despite ledger failure")
 	}
-	for _, table := range []string{"event_check_ins", "event_check_in_xp_events", "user_stats", "wallet_transactions"} {
+	for _, table := range []string{"event_check_ins", "event_check_in_reward_events", "user_stats", "wallet_transactions"} {
 		var count int
 		if err := db.QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE user_id=$1`, id).Scan(&count); err != nil {
 			t.Fatal(err)

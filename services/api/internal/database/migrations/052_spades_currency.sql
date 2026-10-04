@@ -15,6 +15,13 @@ ALTER TABLE daily_login_xp_events RENAME TO daily_login_reward_events;
 ALTER TABLE daily_login_reward_events DROP COLUMN xp_before, DROP COLUMN xp_after;
 ALTER TABLE daily_login_reward_events ADD COLUMN spades_delta BIGINT NOT NULL DEFAULT 0;
 
+-- Event attendance remains separate; reward history stores actual deltas only.
+ALTER TABLE event_check_in_xp_events RENAME TO event_check_in_reward_events;
+ALTER TABLE event_check_in_reward_events
+    DROP COLUMN xp_before,
+    DROP COLUMN xp_after,
+    ADD COLUMN spades_delta BIGINT NOT NULL DEFAULT 0;
+
 ALTER TABLE feature_settings ADD COLUMN options JSONB;
 
 ALTER TABLE feature_settings DROP CONSTRAINT feature_settings_value_matches_type;

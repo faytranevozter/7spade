@@ -1087,6 +1087,8 @@ Returns an enabled event, its status (`upcoming`, `active`, or `ended`), server 
 
 ### `POST /events/{slug}/check-ins` *(authenticated, registered only)*
 
+Event attendance stays in `event_check_ins`. Combined history is stored in `event_check_in_reward_events`, one row per event/user/application-local claim date, with the event revision, XP delta, actual credited Spades delta, and timestamp. XP before/after snapshots are not stored in this history. Historical XP rows retain their deltas and revisions with `spades_delta = 0`; no wallet backfill occurs. Attendance, XP, skins, wallet/ledger changes, and reward history commit atomically. Retries and concurrent claims do not create another reward row or credit again, including after event republishing on the same day. `wallet_transactions` remains the authoritative Spades ledger. The endpoint response, including current `xp_after`, is unchanged.
+
 One claim awards today's event XP, configured Spades, and applicable skins together in one database transaction. There is no separate Spades claim button or endpoint. The operation is idempotent within the application-local day; duplicates return zero `xp_delta` and `spades_credited`. Spades amounts and balances are decimal strings.
 
 ```json

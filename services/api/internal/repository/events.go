@@ -228,10 +228,6 @@ func ClaimEventCheckIn(db *sql.DB, slug string, userID uuid.UUID, now time.Time,
 		if err := tx.QueryRow(`UPDATE user_stats SET xp = xp + $1, updated_at = NOW() WHERE user_id = $2 RETURNING xp`, claimResult.XPDelta, userID).Scan(&claimResult.XPAfter); err != nil {
 			return EventClaimResult{}, fmt.Errorf("award event check-in xp: %w", err)
 		}
-		if _, err := tx.Exec(`INSERT INTO event_check_in_xp_events (event_id, event_revision, user_id, claim_date, xp_before, xp_after, xp_delta)
-			VALUES ($1, $2, $3, $4, $5, $6, $7)`, eventID, eventRevision, userID, day, claimResult.XPAfter-int64(claimResult.XPDelta), claimResult.XPAfter, claimResult.XPDelta); err != nil {
-			return EventClaimResult{}, fmt.Errorf("record event check-in xp: %w", err)
-		}
 	} else if err := tx.QueryRow(`SELECT xp FROM user_stats WHERE user_id = $1`, userID).Scan(&claimResult.XPAfter); err != nil {
 		return EventClaimResult{}, fmt.Errorf("read event check-in xp: %w", err)
 	}
@@ -249,6 +245,10 @@ func ClaimEventCheckIn(db *sql.DB, slug string, userID uuid.UUID, now time.Time,
 		claimResult.SpadesCredited, claimResult.SpadesBalance, err = CreditSpades(tx, userID, "event:"+eventID+":daily_login:"+day, "event", eventID+":daily_login:"+day, spadesAmount)
 		if err != nil {
 			return EventClaimResult{}, fmt.Errorf("award event spades: %w", err)
+		}
+		if _, err := tx.Exec(`INSERT INTO event_check_in_reward_events (event_id, event_revision, user_id, claim_date, xp_delta, spades_delta)
+			VALUES ($1, $2, $3, $4, $5, $6)`, eventID, eventRevision, userID, day, claimResult.XPDelta, claimResult.SpadesCredited); err != nil {
+			return EventClaimResult{}, fmt.Errorf("record event check-in rewards: %w", err)
 		}
 	} else if err := tx.QueryRow(`SELECT COALESCE((SELECT balance FROM user_wallets WHERE user_id = $1), 0)`, userID).Scan(&claimResult.SpadesBalance); err != nil {
 		return EventClaimResult{}, err
