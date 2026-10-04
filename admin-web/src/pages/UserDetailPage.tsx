@@ -243,6 +243,10 @@ export function UserDetailPage() {
           </dd>
         </div>
       </dl>
+      <section aria-label="Spades wallet" className="mt-6 rounded-admin-input border border-admin-border-input p-4">
+        <h2 className="text-admin-ink-strong text-lg font-semibold">Spades wallet · {detail.wallet_balance === undefined ? 'Unavailable' : BigInt(detail.wallet_balance).toLocaleString()}</h2>
+        {!detail.wallet_transactions?.length ? <p className="mt-2 text-admin-muted">No transactions</p> : <ul className="mt-2 space-y-2">{detail.wallet_transactions.map((item) => <li key={item.id} className="flex justify-between gap-2 text-sm"><span>{item.reason} · {item.source} · {new Date(item.created_at).toLocaleString()}</span><span>{item.amount}</span></li>)}</ul>}
+      </section>
       {message ? (
         <Notice variant={messageTone}>
           {message}{' '}

@@ -153,6 +153,7 @@ func TestMobileTelegramMapsClaimsAndIssuesMobileSession(t *testing.T) {
 	mock.ExpectCommit()
 	mock.ExpectQuery("SELECT suspended_at IS NOT NULL").WithArgs(userID).
 		WillReturnRows(sqlmock.NewRows([]string{"suspended"}).AddRow(false))
+	expectDisabledWelcome(mock)
 	mock.ExpectExec("INSERT INTO refresh_tokens").WillReturnResult(sqlmock.NewResult(0, 1))
 
 	h := OAuthHandler{

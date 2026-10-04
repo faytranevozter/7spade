@@ -37,17 +37,20 @@ func loadGameXPConfig(db *sql.DB, cfg *GameXPConfig) error {
 }
 
 const (
-	SettingNewRegistrations = "new_registrations"
-	SettingGuestAccess      = "guest_access"
-	SettingRoomCreation     = "room_creation"
-	SettingQuickPlay        = "quick_play"
-	SettingNewGameStarts    = "new_game_starts"
-	SettingSpectatorAccess  = "spectator_access"
-	SettingEmotes           = "emotes"
-	SettingDailyLogin       = "daily_login"
-	SettingDailyLoginXPBase = "daily_login_xp_base"
-	SettingDailyLoginXPStep = "daily_login_xp_step"
-	SettingDailyLoginXPMax  = "daily_login_xp_max"
+	SettingNewRegistrations     = "new_registrations"
+	SettingGuestAccess          = "guest_access"
+	SettingRoomCreation         = "room_creation"
+	SettingQuickPlay            = "quick_play"
+	SettingNewGameStarts        = "new_game_starts"
+	SettingSpectatorAccess      = "spectator_access"
+	SettingEmotes               = "emotes"
+	SettingDailyLogin           = "daily_login"
+	SettingDailyLoginXPBase     = "daily_login_xp_base"
+	SettingDailyLoginXPStep     = "daily_login_xp_step"
+	SettingDailyLoginXPMax      = "daily_login_xp_max"
+	SettingDailyLoginSpadesBase = "daily_login_spades_base"
+	SettingDailyLoginSpadesStep = "daily_login_spades_step"
+	SettingDailyLoginSpadesMax  = "daily_login_spades_max"
 )
 
 func FeatureSettingEnabled(db *sql.DB, key string) (bool, error) {

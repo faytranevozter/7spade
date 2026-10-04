@@ -386,17 +386,23 @@ func (h RoomHandler) QuickPlay(c *gin.Context) {
 	}
 	if h.FeatureEnabled != nil {
 		mode := "quick_play_casual"
-		if req.Ranked { mode = "quick_play_ranked" }
-		if !requireFeatureEnabled(c, h.DB, h.FeatureEnabled, mode, "This Quick Play mode is temporarily unavailable") { return }
+		if req.Ranked {
+			mode = "quick_play_ranked"
+		}
+		if !requireFeatureEnabled(c, h.DB, h.FeatureEnabled, mode, "This Quick Play mode is temporarily unavailable") {
+			return
+		}
 	}
 
 	if h.Redis != nil {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
 		defer cancel()
-			cooldown := h.quickPlayCooldown()
-			var cooldownMs int
-			if repository.ApplicationSetting(h.DB, "quick_play_cooldown_ms", &cooldownMs) == nil && cooldownMs > 0 { cooldown = time.Duration(cooldownMs) * time.Millisecond }
-			allowed, err := h.Redis.AllowOnce(ctx, "quick_play", userID.String(), cooldown)
+		cooldown := h.quickPlayCooldown()
+		var cooldownMs int
+		if repository.ApplicationSetting(h.DB, "quick_play_cooldown_ms", &cooldownMs) == nil && cooldownMs > 0 {
+			cooldown = time.Duration(cooldownMs) * time.Millisecond
+		}
+		allowed, err := h.Redis.AllowOnce(ctx, "quick_play", userID.String(), cooldown)
 		if err != nil {
 			log.Printf("rooms: quick-play rate limit check: %v", err)
 		} else if !allowed {

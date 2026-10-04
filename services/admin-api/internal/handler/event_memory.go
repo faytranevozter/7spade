@@ -49,6 +49,10 @@ func (s *MemoryStore) CreateEvent(_ context.Context, event model.Event, audit Au
 	event.State = model.EventDraft
 	event.Revision = 1
 	event.Version = 1
+	if event.SpadesPerClaim == nil {
+		amount := int64(0)
+		event.SpadesPerClaim = &amount
+	}
 	audit.ID = uuid.NewString()
 	audit.ResourceID = event.ID
 	audit.AfterState, _ = json.Marshal(event)
@@ -72,6 +76,9 @@ func (s *MemoryStore) UpdateEvent(_ context.Context, id string, version int, nex
 		}
 	}
 	next.ID = id
+	if next.SpadesPerClaim == nil {
+		next.SpadesPerClaim = current.SpadesPerClaim
+	}
 	next.Version = current.Version + 1
 	next.Revision = current.Revision
 	next.State = current.State

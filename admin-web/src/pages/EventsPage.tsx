@@ -346,19 +346,12 @@ export function EventDetailPage() {
                   </strong>
                   <span className="text-admin-ink-soft font-semibold">XP</span>
                 </div>
+                <div className="mt-3 flex items-baseline gap-2" aria-label="Spades per claim"><strong className="text-admin-accent text-3xl">{event.reward_config?.daily_login?.spades_per_claim ?? 0}</strong><span className="text-admin-ink-soft font-semibold">Spades</span>{(event.reward_config?.daily_login?.spades_per_claim ?? 0) === 0 && <span className="text-admin-muted">Disabled</span>}</div>
                 <p className="text-admin-muted text-admin-caption mt-2 mb-0 leading-normal">
                   Awarded atomically with the player's daily event check-in.
                 </p>
               </div>
             </div>
-            {canManage ? (
-              <Link
-                to={`/events/${event.id}/edit`}
-                className="border-admin-accent-border bg-admin-accent-soft text-admin-accent-bright rounded-admin-input mt-4 inline-flex px-4 py-2.5 font-semibold no-underline"
-              >
-                Edit reward settings
-              </Link>
-            ) : null}
           </Panel>
           <Panel
             eyebrow="Linked catalog"
@@ -684,6 +677,10 @@ function EventEditor({ id }: { id?: string }) {
                   </div>
                 </label>
               </div>
+              <div className="rounded-admin-preview border-admin-accent-border-faint bg-admin-surface-preview grid gap-4 border p-4 sm:grid-cols-[1fr_180px] sm:items-center">
+                <div><strong className="text-admin-ink-strong block">Spades reward</strong><p className="text-admin-muted text-admin-caption mt-1 mb-0">Added to the wallet with each daily claim. Set to 0 to disable.</p></div>
+                <label className="grid gap-2"><span className="text-admin-label text-admin-muted-subtle font-mono uppercase">Spades per claim</span><input aria-label="Spades per daily claim" className={`${inputClass} text-right text-lg font-semibold`} type="number" min={0} max={1_000_000_000} step={1} value={event.reward_config?.daily_login?.spades_per_claim ?? 0} disabled={!(event.reward_config?.daily_login?.enabled ?? true)} onChange={(next) => setEventRewardConfig(setEvent, event, { spades_per_claim: Number(next.target.value) })} /></label>
+              </div>
               <div className="border-admin-border-divider text-admin-muted text-admin-caption flex gap-3 border-t pt-4 leading-normal">
                 <span className="text-admin-accent font-mono">01</span>
                 <p className="m-0">
@@ -763,11 +760,11 @@ function localDateTimeToISO(value: string | undefined): string | null {
 function setEventRewardConfig(
   setEvent: React.Dispatch<React.SetStateAction<Partial<AdminEvent>>>,
   event: Partial<AdminEvent>,
-  dailyLogin: { enabled: boolean; xp_per_claim: number },
+  dailyLogin: Partial<NonNullable<AdminEvent['reward_config']['daily_login']>>,
 ) {
   setEvent({
     ...event,
-    reward_config: { ...(event.reward_config ?? {}), daily_login: dailyLogin },
+    reward_config: { ...(event.reward_config ?? {}), daily_login: { enabled: true, xp_per_claim: 100, spades_per_claim: 0, ...event.reward_config?.daily_login, ...dailyLogin } },
   })
 }
 

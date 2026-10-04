@@ -40,13 +40,13 @@ func TestValidateUsername(t *testing.T) {
 
 func TestUsernameFromCandidate(t *testing.T) {
 	cases := map[string]string{
-		"Alice":            "alice",
-		"Card Shark":       "card_shark",
-		"  spaced  ":       "spaced",
-		"@@@":              "player",
-		"a":                "player",
-		"José Ramírez":     "jos_ram_rez",
-		"user.name@x.com":  "user_name_x_com",
+		"Alice":           "alice",
+		"Card Shark":      "card_shark",
+		"  spaced  ":      "spaced",
+		"@@@":             "player",
+		"a":               "player",
+		"José Ramírez":    "jos_ram_rez",
+		"user.name@x.com": "user_name_x_com",
 	}
 	for in, want := range cases {
 		if got := usernameFromCandidate(in); got != want {

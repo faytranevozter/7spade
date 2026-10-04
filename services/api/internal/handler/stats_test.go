@@ -74,7 +74,7 @@ func TestClaimLoginStreakReturnsConflictWhenDisabled(t *testing.T) {
 	defer db.Close()
 	userID := uuid.New()
 	mock.ExpectBegin()
-	mock.ExpectQuery("SELECT key, value FROM feature_settings").WithArgs(repository.SettingDailyLogin, repository.SettingDailyLoginXPBase, repository.SettingDailyLoginXPStep, repository.SettingDailyLoginXPMax).WillReturnRows(sqlmock.NewRows([]string{"key", "value"}).AddRow(repository.SettingDailyLogin, []byte(`false`)).AddRow(repository.SettingDailyLoginXPBase, []byte(`10`)).AddRow(repository.SettingDailyLoginXPStep, []byte(`5`)).AddRow(repository.SettingDailyLoginXPMax, []byte(`50`)))
+	mock.ExpectQuery("SELECT key, value FROM feature_settings").WithArgs(repository.SettingDailyLogin, repository.SettingDailyLoginXPBase, repository.SettingDailyLoginXPStep, repository.SettingDailyLoginXPMax, repository.SettingDailyLoginSpadesBase, repository.SettingDailyLoginSpadesStep, repository.SettingDailyLoginSpadesMax).WillReturnRows(sqlmock.NewRows([]string{"key", "value"}).AddRow(repository.SettingDailyLogin, []byte(`false`)).AddRow(repository.SettingDailyLoginXPBase, []byte(`10`)).AddRow(repository.SettingDailyLoginXPStep, []byte(`5`)).AddRow(repository.SettingDailyLoginXPMax, []byte(`50`)).AddRow(repository.SettingDailyLoginSpadesBase, []byte(`0`)).AddRow(repository.SettingDailyLoginSpadesStep, []byte(`0`)).AddRow(repository.SettingDailyLoginSpadesMax, []byte(`0`)))
 	mock.ExpectRollback()
 
 	h := StatsHandler{DB: db}

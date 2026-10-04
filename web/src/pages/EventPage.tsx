@@ -81,6 +81,7 @@ export function EventPage() {
   }, [])
 
   const claim = async () => {
+    if (claiming || detail?.check_in.claimed_today) return
     setClaiming(true)
     setError(null)
     setClaimNotice(null)
@@ -90,7 +91,7 @@ export function EventPage() {
         const skinText = result.skin_grants.length
           ? ` Unlocked ${result.skin_grants.map((skin) => skin.name).join(', ')}.`
           : ''
-        setClaimNotice(`Claimed ${result.xp_delta} XP. You are now level ${result.level}.${skinText}`)
+        setClaimNotice(`Claimed ${result.xp_delta} XP + ${BigInt(result.spades_credited ?? '0').toLocaleString()} Spades. You are now level ${result.level}.${skinText}`)
       } else {
         setClaimNotice('Today’s event reward was already claimed.')
       }
@@ -127,7 +128,7 @@ export function EventPage() {
               <p className="mt-2 font-mono text-[11px] uppercase tracking-wider text-spade-gray-3">Resets at 00:00 {formatAppTimezone(event.app_timezone)}</p>
             </div>
             {event.status === 'active' ? (
-              isRegistered ? <Button disabled={claiming || detail.check_in.claimed_today} onClick={claim}>{detail.check_in.claimed_today ? 'Checked in today' : claiming ? 'Claiming...' : `Claim today · +${event.daily_login.xp_per_claim} XP`}</Button>
+              isRegistered ? <Button disabled={claiming || detail.check_in.claimed_today} onClick={claim}>{detail.check_in.claimed_today ? 'Checked in today' : claiming ? 'Claiming...' : `Claim today · +${event.daily_login.xp_per_claim} XP + ${BigInt(event.daily_login.spades_per_claim ?? '0').toLocaleString()} Spades`}</Button>
                 : <Link className="rounded-spade-md bg-spade-gold px-5 py-3 text-center font-medium text-spade-bg" to="/auth">Sign in to check in</Link>
             ) : <p className="font-mono text-xs uppercase tracking-wider text-spade-gray-3">Check-ins {event.status === 'upcoming' ? 'open when the event starts' : 'are closed'}</p>}
           </section>

@@ -186,14 +186,25 @@ type UserPage struct {
 }
 
 type UserDetail struct {
-	User         User              `json:"user"`
-	Providers    []string          `json:"providers"`
-	Stats        map[string]any    `json:"stats"`
-	Ratings      []map[string]any  `json:"ratings"`
-	Achievements []UserAchievement `json:"achievements"`
-	Skins        []UserSkin        `json:"skins"`
-	Games        []map[string]any  `json:"games"`
-	Room         map[string]any    `json:"room,omitempty"`
+	WalletBalance      string                  `json:"wallet_balance"`
+	WalletTransactions []UserWalletTransaction `json:"wallet_transactions"`
+	User               User                    `json:"user"`
+	Providers          []string                `json:"providers"`
+	Stats              map[string]any          `json:"stats"`
+	Ratings            []map[string]any        `json:"ratings"`
+	Achievements       []UserAchievement       `json:"achievements"`
+	Skins              []UserSkin              `json:"skins"`
+	Games              []map[string]any        `json:"games"`
+	Room               map[string]any          `json:"room,omitempty"`
+}
+
+type UserWalletTransaction struct {
+	ID           string    `json:"id"`
+	Amount       string    `json:"amount"`
+	BalanceAfter string    `json:"balance_after"`
+	Reason       string    `json:"reason"`
+	Source       string    `json:"source"`
+	CreatedAt    time.Time `json:"created_at"`
 }
 
 type UserAchievement struct {

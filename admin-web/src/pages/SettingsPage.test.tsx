@@ -21,6 +21,7 @@ vi.mock('../api/settings', () => ({
   updateApplicationSetting: vi.fn(),
 }))
 
+
 afterEach(() => {
   cleanup()
   vi.resetAllMocks()
@@ -386,4 +387,33 @@ test('announcements section separates visibility from announcement details', asy
   const visibility = screen.getByRole('region', { name: 'Visibility' })
   expect(within(visibility).getByRole('form', { name: 'Maintenance announcement' })).toBeInTheDocument()
   expect(screen.queryByRole('heading', { name: 'Player experience' })).not.toBeInTheDocument()
+})
+
+test('Spades settings fold into Daily login and keep Welcome on its own panel', async () => {
+  vi.mocked(getApplicationSettings).mockResolvedValue([
+    { key: 'daily_login', type: 'boolean', value: true },
+    { key: 'daily_login_xp_base', type: 'integer', value: 10 },
+    { key: 'daily_login_xp_step', type: 'integer', value: 5 },
+    { key: 'daily_login_xp_max', type: 'integer', value: 50 },
+    { key: 'daily_login_spades_base', type: 'integer', value: 20 },
+    { key: 'daily_login_spades_step', type: 'integer', value: 10 },
+    { key: 'daily_login_spades_max', type: 'integer', value: 100 },
+    { key: 'spades_welcome_amount', type: 'integer', value: 25 },
+  ])
+  renderSettingsWithDailyLogin()
+  openSettingsTab('Experience')
+  const daily = await screen.findByRole('form', { name: 'Daily login' })
+  expect(within(daily).getByLabelText('Base XP')).toHaveValue(10)
+  expect(within(daily).getByLabelText('Base Spades')).toHaveValue(20)
+  expect(within(daily).getByLabelText('Spades per streak day')).toHaveValue(10)
+  expect(within(daily).getByLabelText('Maximum Spades')).toHaveValue(100)
+
+  openSettingsTab('Spades')
+  const section = screen.getByRole('region', { name: 'Spades configuration' })
+  expect(within(section).queryByRole('checkbox', { name: 'Spades earning enabled' })).not.toBeInTheDocument()
+  const welcome = within(section).getByRole('form', { name: 'Welcome Spades reward' })
+  expect(within(welcome).getByLabelText('Spades amount')).toHaveValue(25)
+  expect(within(welcome).queryByRole('checkbox')).not.toBeInTheDocument()
+  expect(within(section).queryByRole('textbox', { name: /JSON/i })).not.toBeInTheDocument()
+  expect(within(section).queryByRole('form', { name: 'Event Spades rewards' })).not.toBeInTheDocument()
 })

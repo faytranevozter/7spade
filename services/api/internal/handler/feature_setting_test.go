@@ -158,6 +158,7 @@ func TestOAuthRegistrationControl(t *testing.T) {
 					mock.ExpectExec("INSERT INTO user_providers").WillReturnResult(sqlmock.NewResult(0, 1))
 					mock.ExpectCommit()
 					mock.ExpectQuery("SELECT suspended_at IS NOT NULL").WithArgs(id).WillReturnRows(sqlmock.NewRows([]string{"suspended"}).AddRow(false))
+					expectDisabledWelcome(mock)
 					mock.ExpectExec("INSERT INTO refresh_tokens").WillReturnResult(sqlmock.NewResult(0, 1))
 				}
 				h := OAuthHandler{DB: db, Redis: newTestRedisClient(t), JWTSecret: "test-secret"}

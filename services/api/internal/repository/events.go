@@ -14,8 +14,9 @@ var ErrEventNotActive = errors.New("event is not active")
 var ErrEventDailyLoginDisabled = errors.New("event daily login is disabled")
 
 type EventDailyLogin struct {
-	Enabled    bool `json:"enabled"`
-	XPPerClaim int  `json:"xp_per_claim"`
+	Enabled        bool  `json:"enabled"`
+	XPPerClaim     int   `json:"xp_per_claim"`
+	SpadesPerClaim int64 `json:"spades_per_claim,string"`
 }
 
 type Event struct {
@@ -121,12 +122,14 @@ type EventDetail struct {
 }
 
 type EventClaimResult struct {
-	NewlyClaimed bool         `json:"newly_claimed"`
-	CheckIn      EventCheckIn `json:"check_in"`
-	XPDelta      int          `json:"xp_delta"`
-	XPAfter      int64        `json:"xp_after"`
-	Level        int          `json:"level"`
-	SkinGrants   []SkinGrant  `json:"skin_grants"`
+	SpadesCredited int64        `json:"spades_credited,string"`
+	SpadesBalance  int64        `json:"spades_balance,string"`
+	NewlyClaimed   bool         `json:"newly_claimed"`
+	CheckIn        EventCheckIn `json:"check_in"`
+	XPDelta        int          `json:"xp_delta"`
+	XPAfter        int64        `json:"xp_after"`
+	Level          int          `json:"level"`
+	SkinGrants     []SkinGrant  `json:"skin_grants"`
 }
 
 func GetEventDetail(db *sql.DB, slug string, userID *uuid.UUID, now time.Time, location *time.Location) (*EventDetail, error) {
@@ -149,6 +152,10 @@ func GetEventDetail(db *sql.DB, slug string, userID *uuid.UUID, now time.Time, l
 	event.ServerTime = now.UTC()
 	event.AppTimezone = appTimezoneLabel(location, now)
 	event.Status = eventStatus(now, event.StartsAt, event.EndsAt)
+	event.DailyLogin.SpadesPerClaim, err = loadEventSpades(db, event.ID)
+	if err != nil {
+		return nil, fmt.Errorf("get event Spades preview: %w", err)
+	}
 
 	detail := &EventDetail{Event: event, SkinRewards: []EventSkinReward{}}
 	detail.CheckIn.Authenticated = userID != nil
@@ -198,6 +205,10 @@ func ClaimEventCheckIn(db *sql.DB, slug string, userID uuid.UUID, now time.Time,
 	if !dailyLogin.Enabled {
 		return EventClaimResult{}, ErrEventDailyLoginDisabled
 	}
+	spadesAmount, err := loadEventSpades(tx, eventID)
+	if err != nil {
+		return EventClaimResult{}, fmt.Errorf("load event spades: %w", err)
+	}
 	day := eventDay(now, location)
 	result, err := tx.Exec(`INSERT INTO event_check_ins (event_id, event_revision, user_id, event_day) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, eventID, eventRevision, userID, day)
 	if err != nil {
@@ -234,6 +245,14 @@ func ClaimEventCheckIn(db *sql.DB, slug string, userID uuid.UUID, now time.Time,
 		return EventClaimResult{}, err
 	}
 	claimResult.SkinGrants = append(grants, levelGrants...)
+	if claimResult.NewlyClaimed {
+		claimResult.SpadesCredited, claimResult.SpadesBalance, err = CreditSpades(tx, userID, "event:"+eventID+":daily_login:"+day, "event", eventID+":daily_login:"+day, spadesAmount)
+		if err != nil {
+			return EventClaimResult{}, fmt.Errorf("award event spades: %w", err)
+		}
+	} else if err := tx.QueryRow(`SELECT COALESCE((SELECT balance FROM user_wallets WHERE user_id = $1), 0)`, userID).Scan(&claimResult.SpadesBalance); err != nil {
+		return EventClaimResult{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return EventClaimResult{}, err
 	}

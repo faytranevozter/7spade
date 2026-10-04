@@ -33,6 +33,7 @@ import { DailyLoginCard } from '../components/DailyLoginCard'
 import { DailyLoginXPModal } from '../components/DailyLoginXPModal'
 import { useApplicationControls } from '../hooks/useApplicationControls'
 import { usePublicSettings } from '../hooks/usePublicSettings'
+import { getWallet, getWalletTransactions, type WalletTransaction } from '../api/wallet'
 
 const TIMER_OPTIONS: ReadonlyArray<30 | 60 | 90 | 120> = [30, 60, 90, 120]
 const BOT_DIFFICULTY_OPTIONS: ReadonlyArray<BotDifficulty> = ['easy', 'medium', 'hard']
@@ -85,6 +86,12 @@ export function LobbyPage() {
   const [isLoadingLoginStreak, setIsLoadingLoginStreak] = useState(!isGuest)
   const [isClaimingLoginStreak, setIsClaimingLoginStreak] = useState(false)
   const [loginStreakError, setLoginStreakError] = useState<string | null>(null)
+  const [walletBalance, setWalletBalance] = useState<string | null>(null)
+  const [walletHistory, setWalletHistory] = useState<WalletTransaction[]>([])
+  const [walletPage, setWalletPage] = useState(1)
+  const [walletTotal, setWalletTotal] = useState(0)
+  const [walletError, setWalletError] = useState('')
+
   const [rooms, setRooms] = useState<RoomDto[]>([])
   const [isLoadingRooms, setIsLoadingRooms] = useState(false)
   const [listError, setListError] = useState<string | null>(null)
@@ -152,6 +159,33 @@ export function LobbyPage() {
     }, TOAST_TTL_MS)
   }, [])
 
+  useEffect(() => {
+    const amount = sessionStorage.getItem('seven_spade_welcome_credited')
+    if (!amount) return
+    sessionStorage.removeItem('seven_spade_welcome_credited')
+    if (BigInt(amount) > 0n) pushToast({ tone: 'success', title: 'Welcome to Seven Spade', body: `You earned ${amount} Spades.` })
+  }, [pushToast])
+
+  useEffect(() => {
+    if (isGuest || !token) return
+    let cancelled = false
+    const refresh = () => {
+      void getWallet(token)
+        .then(async (wallet) => ({ wallet, history: await getWalletTransactions(token, walletPage) }))
+        .then(({ wallet, history }) => {
+          if (cancelled) return
+          setWalletBalance(wallet.balance)
+          setWalletHistory(history.transactions)
+          setWalletTotal(history.total)
+          setWalletError('')
+        })
+        .catch(() => { if (!cancelled) setWalletError('Wallet temporarily unavailable') })
+    }
+    refresh()
+    window.addEventListener('focus', refresh)
+    return () => { cancelled = true; window.removeEventListener('focus', refresh) }
+  }, [isGuest, token, walletPage, pushToast])
+
   const loadLoginStreak = useCallback(async () => {
     if (isGuest) return
     const requestID = ++loginStreakRequestRef.current
@@ -159,6 +193,7 @@ export function LobbyPage() {
       const progress = await getLoginStreak(token)
       if (requestID !== loginStreakRequestRef.current) return
       setLoginStreak(progress)
+      if (progress.spades_balance !== undefined) setWalletBalance(progress.spades_balance)
 	  if (!progress.enabled) {
 		setLoginRewards([])
 		setLoginXPReward(null)
@@ -192,7 +227,7 @@ export function LobbyPage() {
       if (progress.new_skin_grants.length > 0) {
         setLoginRewards((current) => [...current, ...progress.new_skin_grants])
       }
-      if (progress.newly_claimed && progress.xp_delta > 0) {
+      if (progress.newly_claimed && (progress.xp_delta > 0 || BigInt(progress.spades_credited ?? '0') > 0n)) {
         setLoginXPReward(progress)
       }
       pushToast({ tone: 'success', title: 'Daily login claimed', body: `Your streak is now ${progress.current_streak} days.` })
@@ -526,6 +561,14 @@ export function LobbyPage() {
       action={<Badge tone="waiting">{`${openRoomCount} waiting`}</Badge>}
     >
       <div className="grid content-start gap-4">
+        {!isGuest && <section className="rounded-spade-lg border border-spade-gold/25 bg-spade-bg/55 p-4" aria-label="Spades wallet">
+          <h2 className="text-lg text-spade-gold-light">Spades · {walletBalance === null ? 'Loading…' : BigInt(walletBalance).toLocaleString()}</h2>
+          {walletError && <p className="text-sm text-spade-red">{walletError}</p>}
+          <details className="mt-2"><summary className="cursor-pointer text-sm text-spade-gray-2">Transaction history</summary>
+            {walletHistory.length === 0 ? <p className="mt-2 text-sm text-spade-gray-3">No transactions yet.</p> : <ul className="mt-2 space-y-2">{walletHistory.map((item) => <li key={item.id} className="flex justify-between gap-3 text-sm text-spade-gray-2"><span>{item.reason.replaceAll('_', ' ')} · {item.source} · {new Date(item.created_at).toLocaleDateString()}</span><span>+{BigInt(item.amount).toLocaleString()}</span></li>)}</ul>}
+            {walletTotal > walletHistory.length && <div className="mt-3 flex gap-3 text-sm"><button disabled={walletPage === 1} onClick={() => setWalletPage((page) => page - 1)}>Previous</button><span>Page {walletPage}</span><button disabled={walletPage * 20 >= walletTotal} onClick={() => setWalletPage((page) => page + 1)}>Next</button></div>}
+          </details>
+        </section>}
         {!isGuest ? (
           <DailyLoginCard
             progress={loginStreak}

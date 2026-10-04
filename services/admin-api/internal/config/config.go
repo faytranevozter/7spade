@@ -7,6 +7,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/joho/godotenv"
 )
@@ -19,6 +20,7 @@ type Config struct {
 	FrontendOrigin       string
 	SecureCookies        bool
 	Environment          string
+	AppTimezone          string
 	BootstrapEmail       string
 	BootstrapPassword    string
 	BootstrapDisplayName string
@@ -49,6 +51,7 @@ func Load() (*Config, error) {
 		FrontendOrigin:       getenv("ADMIN_FRONTEND_ORIGIN", "http://localhost:5174"),
 		SecureCookies:        getenvBool("ADMIN_SECURE_COOKIES"),
 		Environment:          getenv("APP_ENV", "development"),
+		AppTimezone:          getenv("APP_TIMEZONE", "UTC"),
 		BootstrapEmail:       os.Getenv("ADMIN_BOOTSTRAP_EMAIL"),
 		BootstrapPassword:    os.Getenv("ADMIN_BOOTSTRAP_PASSWORD"),
 		BootstrapDisplayName: os.Getenv("ADMIN_BOOTSTRAP_NAME"),
@@ -73,6 +76,9 @@ func Load() (*Config, error) {
 	}
 	if cfg.DatabaseURL == "" {
 		return nil, fmt.Errorf("config: DATABASE_URL is required")
+	}
+	if _, err := time.LoadLocation(cfg.AppTimezone); err != nil {
+		return nil, fmt.Errorf("config: invalid APP_TIMEZONE: %w", err)
 	}
 	if err := validateURLs(cfg); err != nil {
 		return nil, err

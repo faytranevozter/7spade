@@ -28,14 +28,19 @@ export interface DailyLoginRewardDto {
   next_reward_day: number | null;
   new_skin_grants: SkinGrantDto[];
   app_timezone: string;
+  spades_available?: string;
+  spades_credited?: string;
+  spades_balance?: string;
 }
 
 export interface AuthResponse {
   jwt: string;
+  welcome_credited?: string;
 }
 
 export interface RefreshResponse {
   jwt: string;
+  welcome_credited?: string;
 }
 
 export interface MeProviderResponse {
@@ -311,6 +316,6 @@ export async function postOAuthCallback(
   });
   if (!response.ok) throw await parseAuthResponseError(response);
   // Backend returns { access_token } per spec; normalise to { jwt }
-  const data = (await response.json()) as { access_token?: string; jwt?: string };
-  return { jwt: data.access_token ?? data.jwt ?? '' };
+  const data = (await response.json()) as { access_token?: string; jwt?: string; welcome_credited?: string };
+  return { jwt: data.access_token ?? data.jwt ?? '', welcome_credited: data.welcome_credited };
 }

@@ -7,13 +7,53 @@ import { useAuth } from '../hooks/useAuth'
 import { ToggleField } from '../components/ToggleField'
 import { Notice } from '../components/Feedback'
 import { AdminPage, AdminPageHeader, AdminPanel } from '../components/AdminPage'
+import type { FeatureSetting } from '../api/settings'
 
-type DailyLoginXP = { xp_base: number; xp_step: number; xp_max: number }
+const spadesInputClass = 'border-admin-border-input bg-admin-canvas text-admin-ink rounded-admin-input min-w-0 border px-3 py-2'
+const spadesSaveClass = 'bg-admin-accent border-admin-accent-border text-admin-button-ink rounded-admin-input w-full border px-5 py-2.5 font-bold disabled:opacity-50 sm:w-fit'
 
-const dailyLoginXPKeys = {
+function SpadesSaveFields({ title, reason, onReasonChange, saving, disabled, error, status }: {
+  title: string
+  reason: string
+  onReasonChange: (reason: string) => void
+  saving: boolean
+  disabled: boolean
+  error?: string
+  status?: string
+}) {
+  return (
+    <>
+      <div className="border-admin-border-divider mt-6 grid gap-3 border-t pt-5">
+        <label className="text-admin-ink grid gap-2 text-sm font-medium">
+          Reason for change
+          <textarea aria-label={`${title} reason for change`} value={reason} onChange={(event) => onReasonChange(event.target.value)} rows={2} required disabled={disabled || saving} className={`${spadesInputClass} focus-visible:outline-admin-accent`} />
+        </label>
+        <button type="submit" disabled={disabled || saving || !reason.trim()} className={spadesSaveClass}>
+          {saving ? 'Saving...' : `Save ${title}`}
+        </button>
+      </div>
+      {error ? <Notice variant="error">{error}</Notice> : null}
+      {status ? <p role="status" className="text-admin-accent mt-4">{status}</p> : null}
+    </>
+  )
+}
+
+type DailyLoginFormula = {
+  xp_base: number
+  xp_step: number
+  xp_max: number
+  spades_base: number
+  spades_step: number
+  spades_max: number
+}
+
+const dailyLoginFormulaKeys = {
   xp_base: 'daily_login_xp_base',
   xp_step: 'daily_login_xp_step',
   xp_max: 'daily_login_xp_max',
+  spades_base: 'daily_login_spades_base',
+  spades_step: 'daily_login_spades_step',
+  spades_max: 'daily_login_spades_max',
 } as const
 
 const numericControls = [
@@ -25,12 +65,14 @@ const numericControls = [
   { key: 'friend_request_daily_limit', title: 'Daily friend request limit', min: 1, max: 500, description: 'Maximum friend request attempts per player in a 24-hour window.' },
   { key: 'player_emote_cooldown_ms', title: 'Player emote cooldown (ms)', min: 250, max: 30000, description: 'Minimum gap between emotes from one seated player.' },
   { key: 'spectator_emote_cooldown_ms', title: 'Spectator emote cooldown (ms)', min: 250, max: 30000, description: 'Minimum gap between emotes from one spectator.' },
+  { key: 'spades_welcome_amount', title: 'Welcome Spades reward', min: 0, max: 1_000_000_000, description: "Spades granted once on a new account's first authenticated request. Zero disables the reward." },
 ] as const
 
 const tabs = [
   { id: 'access', label: 'Access' },
   { id: 'matchmaking', label: 'Matchmaking' },
   { id: 'experience', label: 'Experience' },
+  { id: 'spades', label: 'Spades' },
   { id: 'defaults', label: 'Defaults' },
   { id: 'announcements', label: 'Announcements' },
 ] as const
@@ -132,14 +174,19 @@ const controlGroups = [
 export function SettingsPage() {
   const { token, admin } = useAuth()
   const [settings, setSettings] = useState<Record<string, boolean>>({})
+  const [optionSettings, setOptionSettings] = useState<Record<string, FeatureSetting>>({})
+  const [optionDrafts, setOptionDrafts] = useState<Record<string, string>>({})
   const [persisted, setPersisted] = useState<Record<string, boolean>>({})
-  const [dailyLoginXP, setDailyLoginXP] = useState<DailyLoginXP>({
+  const [dailyLoginFormula, setDailyLoginFormula] = useState<DailyLoginFormula>({
     xp_base: 10,
     xp_step: 5,
     xp_max: 50,
+    spades_base: 0,
+    spades_step: 0,
+    spades_max: 0,
   })
-  const [persistedDailyLoginXP, setPersistedDailyLoginXP] =
-    useState<DailyLoginXP>({ xp_base: 10, xp_step: 5, xp_max: 50 })
+  const [persistedDailyLoginFormula, setPersistedDailyLoginFormula] =
+    useState<DailyLoginFormula>({ xp_base: 10, xp_step: 5, xp_max: 50, spades_base: 0, spades_step: 0, spades_max: 0 })
   const [integers, setIntegers] = useState<Record<string, number>>({})
   const [persistedIntegers, setPersistedIntegers] = useState<Record<string, number>>({})
   const [strings, setStrings] = useState<Record<string, string>>({})
@@ -191,6 +238,8 @@ export function SettingsPage() {
           )
           setSettings(values)
           setPersisted(values)
+          setOptionSettings(Object.fromEntries(loaded.filter((item) => item.type === 'options').map((item) => [item.key, item])))
+          setOptionDrafts(Object.fromEntries(loaded.filter((item) => item.type === 'options').map((item) => [item.key, JSON.stringify(item.value)])))
           const integerValues = Object.fromEntries(
             loaded
               .filter((setting) => setting.type === 'integer')
@@ -201,18 +250,17 @@ export function SettingsPage() {
           const stringValues = Object.fromEntries(loaded.filter((setting) => setting.type === 'string').map((setting) => [setting.key, setting.value as string]))
           setStrings(stringValues)
           setPersistedStrings(stringValues)
-          if (
-            dailyLoginXPKeys.xp_base in integerValues &&
-            dailyLoginXPKeys.xp_step in integerValues &&
-            dailyLoginXPKeys.xp_max in integerValues
-          ) {
-            const xp = {
-              xp_base: integerValues[dailyLoginXPKeys.xp_base],
-              xp_step: integerValues[dailyLoginXPKeys.xp_step],
-              xp_max: integerValues[dailyLoginXPKeys.xp_max],
+          if (Object.values(dailyLoginFormulaKeys).every((key) => key in integerValues)) {
+            const formula = {
+              xp_base: integerValues[dailyLoginFormulaKeys.xp_base],
+              xp_step: integerValues[dailyLoginFormulaKeys.xp_step],
+              xp_max: integerValues[dailyLoginFormulaKeys.xp_max],
+              spades_base: integerValues[dailyLoginFormulaKeys.spades_base],
+              spades_step: integerValues[dailyLoginFormulaKeys.spades_step],
+              spades_max: integerValues[dailyLoginFormulaKeys.spades_max],
             }
-            setDailyLoginXP(xp)
-            setPersistedDailyLoginXP(xp)
+            setDailyLoginFormula(formula)
+            setPersistedDailyLoginFormula(formula)
           }
         }
       })
@@ -241,8 +289,8 @@ export function SettingsPage() {
       settings[key] === undefined ||
       (settings[key] === persisted[key] &&
         (key !== 'daily_login' ||
-          JSON.stringify(dailyLoginXP) ===
-            JSON.stringify(persistedDailyLoginXP))) ||
+          JSON.stringify(dailyLoginFormula) ===
+            JSON.stringify(persistedDailyLoginFormula))) ||
       !reason
     )
       return
@@ -252,20 +300,28 @@ export function SettingsPage() {
     try {
       if (key === 'daily_login') {
         const updates: Array<[string, boolean | number]> = []
-        if (dailyLoginXP.xp_max > persistedDailyLoginXP.xp_max)
-          updates.push([dailyLoginXPKeys.xp_max, dailyLoginXP.xp_max])
-        if (dailyLoginXP.xp_base !== persistedDailyLoginXP.xp_base)
-          updates.push([dailyLoginXPKeys.xp_base, dailyLoginXP.xp_base])
-        if (dailyLoginXP.xp_step !== persistedDailyLoginXP.xp_step)
-          updates.push([dailyLoginXPKeys.xp_step, dailyLoginXP.xp_step])
-        if (dailyLoginXP.xp_max < persistedDailyLoginXP.xp_max)
-          updates.push([dailyLoginXPKeys.xp_max, dailyLoginXP.xp_max])
+        if (dailyLoginFormula.xp_max > persistedDailyLoginFormula.xp_max)
+          updates.push([dailyLoginFormulaKeys.xp_max, dailyLoginFormula.xp_max])
+        if (dailyLoginFormula.xp_base !== persistedDailyLoginFormula.xp_base)
+          updates.push([dailyLoginFormulaKeys.xp_base, dailyLoginFormula.xp_base])
+        if (dailyLoginFormula.xp_step !== persistedDailyLoginFormula.xp_step)
+          updates.push([dailyLoginFormulaKeys.xp_step, dailyLoginFormula.xp_step])
+        if (dailyLoginFormula.xp_max < persistedDailyLoginFormula.xp_max)
+          updates.push([dailyLoginFormulaKeys.xp_max, dailyLoginFormula.xp_max])
+        if (dailyLoginFormula.spades_max > persistedDailyLoginFormula.spades_max)
+          updates.push([dailyLoginFormulaKeys.spades_max, dailyLoginFormula.spades_max])
+        if (dailyLoginFormula.spades_base !== persistedDailyLoginFormula.spades_base)
+          updates.push([dailyLoginFormulaKeys.spades_base, dailyLoginFormula.spades_base])
+        if (dailyLoginFormula.spades_step !== persistedDailyLoginFormula.spades_step)
+          updates.push([dailyLoginFormulaKeys.spades_step, dailyLoginFormula.spades_step])
+        if (dailyLoginFormula.spades_max < persistedDailyLoginFormula.spades_max)
+          updates.push([dailyLoginFormulaKeys.spades_max, dailyLoginFormula.spades_max])
         if (settings[key] !== persisted[key]) updates.push([key, settings[key]])
         for (const [settingKey, value] of updates) {
           await updateApplicationSetting(token, settingKey, value, reason)
         }
         setPersisted((current) => ({ ...current, [key]: settings[key] }))
-        setPersistedDailyLoginXP(dailyLoginXP)
+        setPersistedDailyLoginFormula(dailyLoginFormula)
       } else {
         const setting = await updateApplicationSetting(
           token,
@@ -333,6 +389,21 @@ export function SettingsPage() {
     } finally { setSavingKeys((current) => ({ ...current, [key]: false })) }
   }
 
+  async function saveOption(event: FormEvent, setting: FeatureSetting) {
+    event.preventDefault()
+    if (!token || !canWrite || !reasons[setting.key]?.trim()) return
+    setSavingKeys((state) => ({ ...state, [setting.key]: true }))
+    setErrors((state) => ({ ...state, [setting.key]: '' }))
+    try {
+      const saved = await updateApplicationSetting(token, setting.key, JSON.parse(optionDrafts[setting.key]) as FeatureSetting['value'], reasons[setting.key].trim())
+      setOptionSettings((state) => ({ ...state, [setting.key]: saved }))
+      setStatuses((state) => ({ ...state, [setting.key]: 'Saved' }))
+      setReasons((state) => ({ ...state, [setting.key]: '' }))
+    } catch (cause) {
+      setErrors((state) => ({ ...state, [setting.key]: cause instanceof Error ? cause.message : 'Failed to save option' }))
+    } finally { setSavingKeys((state) => ({ ...state, [setting.key]: false })) }
+  }
+
   return (
     <AdminPage labelledBy="settings-title">
       <AdminPageHeader
@@ -350,10 +421,41 @@ export function SettingsPage() {
         <nav aria-label="Settings sections" className="border-admin-border-section mb-8 flex flex-wrap gap-2 border-b pb-3">
           {tabs.map((item) => <button key={item.id} type="button" aria-current={tab === item.id ? 'page' : undefined} onClick={() => setTab(item.id)} className={`rounded-admin-input border px-4 py-2 font-medium ${tab === item.id ? 'border-admin-accent bg-admin-accent text-admin-button-ink' : 'border-admin-border-input text-admin-muted hover:text-admin-ink'}`}>{item.label}</button>)}
         </nav>
+        {tab === 'defaults' && Object.values(optionSettings).map((setting) => <form key={setting.key} onSubmit={(event) => void saveOption(event, setting)}><AdminPanel>
+          <h3 className="text-admin-ink-strong text-admin-heading">{setting.key.replaceAll('_', ' ')}</h3>
+          <label className="text-admin-ink mt-4 grid gap-2 text-sm font-medium">Selected option
+            <select className={spadesInputClass} disabled={!canWrite || savingKeys[setting.key]} value={optionDrafts[setting.key] ?? JSON.stringify(setting.value)} onChange={(event) => setOptionDrafts((state) => ({ ...state, [setting.key]: event.target.value }))}>
+              {setting.options?.map((option) => <option key={JSON.stringify(option.value)} value={JSON.stringify(option.value)}>{option.label}</option>)}
+            </select>
+          </label>
+          {canWrite && <SpadesSaveFields title={setting.key.replaceAll('_', ' ')} reason={reasons[setting.key] ?? ''} onReasonChange={(reason) => setReasons((state) => ({ ...state, [setting.key]: reason }))} saving={!!savingKeys[setting.key]} disabled={optionDrafts[setting.key] === JSON.stringify(setting.value)} error={errors[setting.key]} status={statuses[setting.key]} />}
+        </AdminPanel></form>)}
+        {tab === 'spades' && <section aria-label="Spades configuration">
+          <h2 className="text-admin-ink-strong text-xl font-semibold">Spades rewards</h2>
+          <p className="text-admin-muted mt-1">Daily Login Spades are configured alongside Daily Login XP on the Experience tab. Event check-in Spades are configured on each event's edit page.</p>
+          <p className="text-admin-muted mt-1">Welcome eligibility is a new account's first authenticated request; there is no cutoff date and past grants are never re-evaluated after this amount changes.</p>
+          <div className="mt-4 grid gap-4">
+            {numericControls.filter((control) => control.key === 'spades_welcome_amount').map((control) => (
+              <form key={control.key} aria-label={control.title} onSubmit={(event) => void saveNumber(event, control.key)}>
+                <AdminPanel>
+                  <h3 className="text-admin-ink-strong text-admin-heading">{control.title}</h3>
+                  <p className="text-admin-muted mt-2">{control.description}</p>
+                  <label className="text-admin-ink mt-4 grid gap-2 text-sm">Spades amount
+                    <input type="number" min={control.min} max={control.max} value={integers[control.key] ?? ''} disabled={!canWrite || loading || savingKeys[control.key] || integers[control.key] === undefined} onChange={(event) => setIntegers((current) => ({ ...current, [control.key]: Number(event.target.value) }))} className="border-admin-border-input bg-admin-canvas text-admin-ink rounded-admin-input border px-3 py-2" />
+                  </label>
+                  {canWrite && <label className="text-admin-ink mt-4 grid gap-2 text-sm">Reason for change<textarea value={reasons[control.key] ?? ''} onChange={(event) => setReasons((current) => ({ ...current, [control.key]: event.target.value }))} required className="border-admin-border-input bg-admin-canvas text-admin-ink rounded-admin-input border px-3 py-2" /></label>}
+                  {canWrite && <button type="submit" disabled={loading || savingKeys[control.key] || integers[control.key] === persistedIntegers[control.key] || !reasons[control.key]?.trim() || integers[control.key] < control.min || integers[control.key] > control.max} className="bg-admin-accent text-admin-button-ink mt-4 rounded-admin-input px-5 py-2.5 font-bold disabled:opacity-50">Save {control.title}</button>}
+                  {errors[control.key] && <Notice variant="error">{errors[control.key]}</Notice>}
+                  {statuses[control.key] && <p role="status">{statuses[control.key]}</p>}
+                </AdminPanel>
+              </form>
+            ))}
+          </div>
+        </section>}
         {tab === 'defaults' && <section aria-label="Gameplay defaults">
           <h2 className="text-admin-ink-strong text-xl font-semibold">Gameplay defaults</h2>
           <div className="mt-4 grid gap-4">
-            {numericControls.filter((control) => !control.key.startsWith('game_xp_') && control.key !== 'friend_request_daily_limit' && !control.key.endsWith('emote_cooldown_ms')).map((control) => (
+            {numericControls.filter((control) => !control.key.startsWith('game_xp_') && control.key !== 'friend_request_daily_limit' && !control.key.endsWith('emote_cooldown_ms') && control.key !== 'spades_welcome_amount').map((control) => (
               <form key={control.key} onSubmit={(event) => void saveNumber(event, control.key)}>
                 <AdminPanel>
                   <h3 className="text-admin-ink-strong text-admin-heading">{control.title}</h3>
@@ -431,8 +533,8 @@ export function SettingsPage() {
                   enabled !== undefined &&
                   (enabled !== persisted[control.key] ||
                     (control.key === 'daily_login' &&
-                      JSON.stringify(dailyLoginXP) !==
-                        JSON.stringify(persistedDailyLoginXP))) ||
+                      JSON.stringify(dailyLoginFormula) !==
+                        JSON.stringify(persistedDailyLoginFormula))) ||
                   (control.key in integers && integers[control.key] !== persistedIntegers[control.key])
                 return (
                   <form
@@ -502,49 +604,97 @@ export function SettingsPage() {
                         />
                       </div>
                       {control.key === 'daily_login' ? (
-                        <div className="border-admin-border-divider mt-6 grid gap-4 border-t pt-5 sm:grid-cols-3">
-                          {(
-                            [
-                              ['xp_base', 'Base XP'],
-                              ['xp_step', 'XP per streak day'],
-                              ['xp_max', 'Maximum XP'],
-                            ] as const
-                          ).map(([field, label]) => (
-                            <label
-                              key={field}
-                              className="text-admin-ink grid gap-2 text-sm font-medium"
-                            >
-                              {label}
-                              <input
-                                type="number"
-                                min={1}
-                                aria-label={label}
-                                value={dailyLoginXP[field]}
-                                disabled={
-                                  loading ||
-                                  saving ||
-                                  !canWrite ||
-                                  enabled === undefined
-                                }
-                                onChange={(event) => {
-                                  setDailyLoginXP((current) => ({
-                                    ...current,
-                                    [field]: Number(event.target.value),
-                                  }))
-                                  setErrors((current) => ({
-                                    ...current,
-                                    [control.key]: '',
-                                  }))
-                                  setStatuses((current) => ({
-                                    ...current,
-                                    [control.key]: '',
-                                  }))
-                                }}
-                                className="border-admin-border-input bg-admin-canvas text-admin-ink rounded-admin-input border px-3 py-2"
-                              />
-                            </label>
-                          ))}
-                        </div>
+                        <>
+                          <div className="border-admin-border-divider mt-6 grid gap-4 border-t pt-5 sm:grid-cols-3">
+                            <p className="text-admin-muted col-span-full text-sm font-medium">XP per streak day</p>
+                            {(
+                              [
+                                ['xp_base', 'Base XP'],
+                                ['xp_step', 'XP per streak day'],
+                                ['xp_max', 'Maximum XP'],
+                              ] as const
+                            ).map(([field, label]) => (
+                              <label
+                                key={field}
+                                className="text-admin-ink grid gap-2 text-sm font-medium"
+                              >
+                                {label}
+                                <input
+                                  type="number"
+                                  min={1}
+                                  aria-label={label}
+                                  value={dailyLoginFormula[field]}
+                                  disabled={
+                                    loading ||
+                                    saving ||
+                                    !canWrite ||
+                                    enabled === undefined
+                                  }
+                                  onChange={(event) => {
+                                    setDailyLoginFormula((current) => ({
+                                      ...current,
+                                      [field]: Number(event.target.value),
+                                    }))
+                                    setErrors((current) => ({
+                                      ...current,
+                                      [control.key]: '',
+                                    }))
+                                    setStatuses((current) => ({
+                                      ...current,
+                                      [control.key]: '',
+                                    }))
+                                  }}
+                                  className="border-admin-border-input bg-admin-canvas text-admin-ink rounded-admin-input border px-3 py-2"
+                                />
+                              </label>
+                            ))}
+                          </div>
+                          <div className="border-admin-border-divider mt-6 grid gap-4 border-t pt-5 sm:grid-cols-3">
+                            <p className="text-admin-muted col-span-full text-sm font-medium">Spades per streak day (0 disables Spades earning for Daily Login)</p>
+                            {(
+                              [
+                                ['spades_base', 'Base Spades'],
+                                ['spades_step', 'Spades per streak day'],
+                                ['spades_max', 'Maximum Spades'],
+                              ] as const
+                            ).map(([field, label]) => (
+                              <label
+                                key={field}
+                                className="text-admin-ink grid gap-2 text-sm font-medium"
+                              >
+                                {label}
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={1_000_000_000}
+                                  aria-label={label}
+                                  value={dailyLoginFormula[field]}
+                                  disabled={
+                                    loading ||
+                                    saving ||
+                                    !canWrite ||
+                                    enabled === undefined
+                                  }
+                                  onChange={(event) => {
+                                    setDailyLoginFormula((current) => ({
+                                      ...current,
+                                      [field]: Number(event.target.value),
+                                    }))
+                                    setErrors((current) => ({
+                                      ...current,
+                                      [control.key]: '',
+                                    }))
+                                    setStatuses((current) => ({
+                                      ...current,
+                                      [control.key]: '',
+                                    }))
+                                  }}
+                                  className="border-admin-border-input bg-admin-canvas text-admin-ink rounded-admin-input border px-3 py-2"
+                                />
+                              </label>
+                            ))}
+                          </div>
+                        </>
                       ) : null}
                       {canWrite ? (
                         <div className="border-admin-border-divider mt-6 grid gap-3 border-t pt-5">

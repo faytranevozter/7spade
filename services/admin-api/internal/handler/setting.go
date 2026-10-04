@@ -14,10 +14,14 @@ import (
 const dailyLoginSettingKey = "daily_login"
 
 var applicationSettingKeys = map[string]bool{
+	"spades_welcome_amount":       true,
 	"daily_login":                 true,
 	"daily_login_xp_base":         true,
 	"daily_login_xp_step":         true,
 	"daily_login_xp_max":          true,
+	"daily_login_spades_base":     true,
+	"daily_login_spades_step":     true,
+	"daily_login_spades_max":      true,
 	"quick_play_casual":           true,
 	"quick_play_ranked":           true,
 	"announcement_enabled":        true,
@@ -106,14 +110,29 @@ func (h *AdminHandler) updateApplicationSetting(c *gin.Context, key string) {
 		jsonError(c, http.StatusBadRequest, "Value is outside the allowed range")
 		return
 	}
+	if strings.HasPrefix(key, "spades_") && !validSpadesSetting(key, value) {
+		jsonError(c, http.StatusBadRequest, "Invalid Spades configuration")
+		return
+	}
 	if strings.HasPrefix(key, "daily_login_xp_") {
-		valid, err := h.validDailyLoginXP(c, key, value)
+		valid, err := h.validDailyLoginFormula(c, key, value, "daily_login_xp_base", "daily_login_xp_step", "daily_login_xp_max", true)
 		if err != nil {
 			jsonError(c, http.StatusInternalServerError, "Failed to validate daily login settings")
 			return
 		}
 		if !valid {
 			jsonError(c, http.StatusBadRequest, "Daily login XP values must be positive and max must be at least base")
+			return
+		}
+	}
+	if strings.HasPrefix(key, "daily_login_spades_") {
+		valid, err := h.validDailyLoginFormula(c, key, value, "daily_login_spades_base", "daily_login_spades_step", "daily_login_spades_max", false)
+		if err != nil {
+			jsonError(c, http.StatusInternalServerError, "Failed to validate daily login settings")
+			return
+		}
+		if !valid {
+			jsonError(c, http.StatusBadRequest, "Daily login Spades values must be zero or positive and max must be at least base")
 			return
 		}
 	}
@@ -126,6 +145,18 @@ func (h *AdminHandler) updateApplicationSetting(c *gin.Context, key string) {
 		return
 	}
 	c.JSON(http.StatusOK, setting)
+}
+
+func validSpadesSetting(key string, raw json.RawMessage) bool {
+	if key == "spades_welcome_amount" {
+		if strings.HasSuffix(key, "_enabled") {
+			var v bool
+			return json.Unmarshal(raw, &v) == nil
+		}
+		var v int64
+		return json.Unmarshal(raw, &v) == nil && v >= 0 && v <= 1_000_000_000
+	}
+	return false
 }
 
 func validSettingValue(settingType string, value json.RawMessage) bool {
@@ -148,7 +179,7 @@ func validSettingValue(settingType string, value json.RawMessage) bool {
 			return false
 		}
 		switch decoded.(type) {
-		case []any, map[string]any:
+		case string, float64, bool:
 			return true
 		}
 	}
@@ -190,9 +221,13 @@ func validOperationalSetting(key string, value json.RawMessage) bool {
 	return true
 }
 
-func (h *AdminHandler) validDailyLoginXP(c *gin.Context, changedKey string, changedValue json.RawMessage) (bool, error) {
+// validDailyLoginFormula checks the sibling base/step/max settings after
+// applying changedKey's pending changedValue, without persisting anything.
+// XP requires strictly positive base/step; Spades allows zero so it can stay
+// at its seeded default without a separate enabled flag.
+func (h *AdminHandler) validDailyLoginFormula(c *gin.Context, changedKey string, changedValue json.RawMessage, baseKey, stepKey, maxKey string, requirePositive bool) (bool, error) {
 	values := map[string]int{}
-	for _, key := range []string{"daily_login_xp_base", "daily_login_xp_step", "daily_login_xp_max"} {
+	for _, key := range []string{baseKey, stepKey, maxKey} {
 		setting, err := h.store.GetFeatureSetting(c, key)
 		if err != nil {
 			return false, err
@@ -207,8 +242,10 @@ func (h *AdminHandler) validDailyLoginXP(c *gin.Context, changedKey string, chan
 		}
 		values[key] = decoded
 	}
-	return values["daily_login_xp_base"] > 0 && values["daily_login_xp_step"] > 0 &&
-		values["daily_login_xp_max"] >= values["daily_login_xp_base"], nil
+	if requirePositive && (values[baseKey] <= 0 || values[stepKey] <= 0) {
+		return false, nil
+	}
+	return values[baseKey] >= 0 && values[stepKey] >= 0 && values[maxKey] >= values[baseKey], nil
 }
 
 func featureSettingState(setting model.FeatureSetting) json.RawMessage {

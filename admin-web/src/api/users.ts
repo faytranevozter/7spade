@@ -29,6 +29,8 @@ export type UserSkin = {
   earned_at: string
 }
 export type UserDetail = {
+  wallet_balance?: string
+  wallet_transactions?: Array<{ id: string; amount: string; balance_after: string; reason: string; source: string; created_at: string }>
   user: User
   providers: string[]
   stats: Partial<

@@ -18,9 +18,9 @@ func TestValidSettingValue(t *testing.T) {
 		{name: "integer rejects decimal", settingType: "integer", value: `4.2`},
 		{name: "float", settingType: "float", value: `4.2`, want: true},
 		{name: "string", settingType: "string", value: `"value"`, want: true},
-		{name: "options array", settingType: "options", value: `["one","two"]`, want: true},
-		{name: "options object", settingType: "options", value: `{"choices":["one"]}`, want: true},
-		{name: "options rejects scalar", settingType: "options", value: `"one"`},
+		{name: "options selected value", settingType: "options", value: `"one"`, want: true},
+		{name: "options rejects array", settingType: "options", value: `["one","two"]`},
+		{name: "options rejects object", settingType: "options", value: `{"choices":["one"]}`},
 		{name: "unknown type", settingType: "unknown", value: `true`},
 	}
 	for _, test := range tests {
