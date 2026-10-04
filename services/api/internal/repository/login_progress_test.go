@@ -110,11 +110,11 @@ func TestClaimDailyLoginUsesProgressTransactionWithoutRefreshToken(t *testing.T)
 	mock.ExpectExec("UPDATE user_login_progress").WithArgs(5, 5, "2026-08-25", userID).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("INSERT INTO user_stats").WithArgs(userID).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery("UPDATE user_stats").WithArgs(30, userID).WillReturnRows(sqlmock.NewRows([]string{"xp"}).AddRow(130))
-	mock.ExpectExec("INSERT INTO daily_login_xp_events").WithArgs(userID, "2026-08-25", 5, int64(100), int64(130), 30).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery("INSERT INTO user_skins").WithArgs(userID, 5).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "skin_type", "name", "description", "asset_key", "display_order", "source"}))
 	mock.ExpectQuery("INSERT INTO user_skins").WithArgs(userID, 2, now).WillReturnRows(sqlmock.NewRows([]string{"id", "skin_type", "name", "description", "asset_key", "display_order", "source"}))
 	expectWalletCredit(mock, userID, "2026-08-25")
+	mock.ExpectExec("INSERT INTO daily_login_reward_events").WithArgs(userID, "2026-08-25", 5, 30, int64(0)).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery("SELECT EXISTS").WithArgs(userID, 5).WillReturnRows(sqlmock.NewRows([]string{"exists", "next"}).AddRow(false, nil))
 	mock.ExpectCommit()
 
@@ -187,7 +187,6 @@ func TestClaimDailyLoginAdvancesStreakAndReturnsNewGrants(t *testing.T) {
 			} else {
 				xpDelta := DailyLoginXP(tc.wantCurrent, DailyLoginConfig{XPBase: 10, XPStep: 5, XPMax: 50, Timezone: time.UTC})
 				mock.ExpectQuery("UPDATE user_stats").WithArgs(xpDelta, userID).WillReturnRows(sqlmock.NewRows([]string{"xp"}).AddRow(100 + xpDelta))
-				mock.ExpectExec("INSERT INTO daily_login_xp_events").WithArgs(userID, "2026-08-24", tc.wantCurrent, int64(100), int64(100+xpDelta), xpDelta).WillReturnResult(sqlmock.NewResult(0, 1))
 			}
 			mock.ExpectQuery("INSERT INTO user_skins").WithArgs(userID, tc.wantCurrent).
 				WillReturnRows(sqlmock.NewRows([]string{"id", "skin_type", "name", "description", "asset_key", "display_order", "source"}).
@@ -197,6 +196,8 @@ func TestClaimDailyLoginAdvancesStreakAndReturnsNewGrants(t *testing.T) {
 				mock.ExpectQuery("SELECT COALESCE").WithArgs(userID).WillReturnRows(sqlmock.NewRows([]string{"balance"}).AddRow(0))
 			} else {
 				expectWalletCredit(mock, userID, "2026-08-24")
+				xpDelta := DailyLoginXP(tc.wantCurrent, DailyLoginConfig{XPBase: 10, XPStep: 5, XPMax: 50})
+				mock.ExpectExec("INSERT INTO daily_login_reward_events").WithArgs(userID, "2026-08-24", tc.wantCurrent, xpDelta, int64(0)).WillReturnResult(sqlmock.NewResult(0, 1))
 			}
 			mock.ExpectQuery("SELECT EXISTS").WithArgs(userID, tc.wantCurrent).WillReturnRows(sqlmock.NewRows([]string{"exists", "next"}).AddRow(true, nil))
 			mock.ExpectCommit()

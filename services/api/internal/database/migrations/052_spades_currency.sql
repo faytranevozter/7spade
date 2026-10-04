@@ -9,6 +9,12 @@
 -- Event check-in Spades use one per-event amount (zero disables credits); there
 -- is no separate global "Spades earning" toggle.
 
+-- Rename in place: retain all historical XP rows, timestamps, indexes and constraints.
+-- Historical rows get zero Spades; no wallet grants or historical inference.
+ALTER TABLE daily_login_xp_events RENAME TO daily_login_reward_events;
+ALTER TABLE daily_login_reward_events DROP COLUMN xp_before, DROP COLUMN xp_after;
+ALTER TABLE daily_login_reward_events ADD COLUMN spades_delta BIGINT NOT NULL DEFAULT 0;
+
 ALTER TABLE feature_settings ADD COLUMN options JSONB;
 
 ALTER TABLE feature_settings DROP CONSTRAINT feature_settings_value_matches_type;

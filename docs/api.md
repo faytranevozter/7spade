@@ -942,6 +942,8 @@ Returns `409` with `{"error":"Daily login is disabled"}` when an administrator h
 
 Both operations return the same shape:
 
+Global Daily Login persistence uses one `daily_login_reward_events` row per user and claim date, containing `user_id`, `claim_date`, `streak_day`, `xp_delta`, `spades_delta`, and `created_at`. XP before/after snapshots are not stored in this history. Historical rows retain their XP delta and default to zero Spades; no backfill credits occur. The row commits atomically with streak progression, XP, skins, and `wallet_transactions`, which remains the authoritative Spades ledger. Duplicate claims create no additional history row. This internal history change does not alter either endpoint's response contract; `xp_after` still reports the player's current XP.
+
 ```json
 {
 	"enabled": true,

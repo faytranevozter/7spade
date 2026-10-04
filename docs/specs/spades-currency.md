@@ -165,6 +165,8 @@ For example: `Daily Login — Day 3: 100 XP + 60 Spades` (illustrative).
 
 ### Consistency
 
+Global Daily Login history is stored in `daily_login_reward_events` (renamed in place from `daily_login_xp_events` by unreleased migration `052_spades_currency.sql`). Its columns are `user_id`, `claim_date`, `streak_day`, `xp_delta`, `spades_delta`, and `created_at`; unnecessary `xp_before` and `xp_after` columns are dropped in the same migration. Rows, timestamps, indexes, and remaining constraints are preserved. New `spades_delta BIGINT NOT NULL DEFAULT 0` records actual credited Spades, not the preview amount. Historical rows receive zero without retroactive grants. One row per user/claim date records both XP and Spades after the wallet credit, within the same transaction as progression, skins, XP, and ledger writes. Any insert failure rolls back all claim effects. `wallet_transactions` remains the authoritative Spades ledger and duplicate protection; the combined history is not another claims table. The claim response's current XP and level remain unchanged. `player_xp_events` and `event_check_in_xp_events` are unchanged.
+
 - A failure rolls back all claim effects and permits retry.
 - Concurrent or repeated requests grant rewards only once.
 - A lost response cannot cause a duplicate award.

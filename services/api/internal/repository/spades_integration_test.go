@@ -260,7 +260,7 @@ func TestDailyClaimRollsBackXPProgressAndWalletOnLedgerFailure(t *testing.T) {
 	if err == nil {
 		t.Fatal("claim succeeded despite ledger failure")
 	}
-	for _, table := range []string{"user_login_progress", "daily_login_xp_events", "user_stats", "user_wallets", "wallet_transactions"} {
+	for _, table := range []string{"user_login_progress", "daily_login_reward_events", "user_stats", "user_wallets", "wallet_transactions"} {
 		var count int
 		if err := db.QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE user_id = $1`, id).Scan(&count); err != nil {
 			t.Fatal(err)
@@ -347,7 +347,12 @@ func TestConcurrentDailyClaimsCreditOnce(t *testing.T) {
 	if newlyClaimed != 1 || totalCredited != 25 {
 		t.Fatalf("new claims %d, credited %d", newlyClaimed, totalCredited)
 	}
-	for _, table := range []string{"daily_login_xp_events", "wallet_transactions"} {
+	var xpDelta int
+	var spadesDelta int64
+	if err := db.QueryRow(`SELECT xp_delta,spades_delta FROM daily_login_reward_events WHERE user_id=$1`, id).Scan(&xpDelta, &spadesDelta); err != nil || xpDelta != 10 || spadesDelta != 25 {
+		t.Fatalf("concurrent history: XP %d Spades %d: %v", xpDelta, spadesDelta, err)
+	}
+	for _, table := range []string{"daily_login_reward_events", "wallet_transactions"} {
 		var count int
 		if err := db.QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE user_id = $1`, id).Scan(&count); err != nil {
 			t.Fatal(err)

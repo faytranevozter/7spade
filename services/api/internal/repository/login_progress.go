@@ -235,14 +235,6 @@ func claimDailyLogin(tx *sql.Tx, userID uuid.UUID, now time.Time, cfg DailyLogin
 		if err := tx.QueryRow(`UPDATE user_stats SET xp = xp + $1, updated_at = NOW() WHERE user_id = $2 RETURNING xp`, result.XPDelta, userID).Scan(&result.XPAfter); err != nil {
 			return DailyLoginResult{}, fmt.Errorf("award login xp: %w", err)
 		}
-		xpBefore := result.XPAfter - int64(result.XPDelta)
-		if _, err := tx.Exec(`
-			INSERT INTO daily_login_xp_events (user_id, claim_date, streak_day, xp_before, xp_after, xp_delta)
-			VALUES ($1, $2, $3, $4, $5, $6)
-			ON CONFLICT (user_id, claim_date) DO NOTHING
-		`, userID, day, result.Progress.CurrentStreak, xpBefore, result.XPAfter, result.XPDelta); err != nil {
-			return DailyLoginResult{}, fmt.Errorf("record login xp: %w", err)
-		}
 	} else if err := tx.QueryRow(`SELECT xp FROM user_stats WHERE user_id = $1`, userID).Scan(&result.XPAfter); err != nil {
 		return DailyLoginResult{}, fmt.Errorf("read login xp: %w", err)
 	}
@@ -261,6 +253,12 @@ func claimDailyLogin(tx *sql.Tx, userID uuid.UUID, now time.Time, cfg DailyLogin
 		result.SpadesCredited, result.SpadesBalance, err = CreditSpades(tx, userID, "daily_login:"+day, "daily_login", day, result.SpadesAvailable)
 		if err != nil {
 			return DailyLoginResult{}, fmt.Errorf("award daily spades: %w", err)
+		}
+		if _, err := tx.Exec(`
+			INSERT INTO daily_login_reward_events (user_id, claim_date, streak_day, xp_delta, spades_delta)
+			VALUES ($1, $2, $3, $4, $5)
+		`, userID, day, result.Progress.CurrentStreak, result.XPDelta, result.SpadesCredited); err != nil {
+			return DailyLoginResult{}, fmt.Errorf("record daily login rewards: %w", err)
 		}
 	} else if err := tx.QueryRow(`SELECT COALESCE((SELECT balance FROM user_wallets WHERE user_id = $1), 0)`, userID).Scan(&result.SpadesBalance); err != nil {
 		return DailyLoginResult{}, err
