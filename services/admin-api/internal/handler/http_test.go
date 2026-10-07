@@ -1721,7 +1721,7 @@ func TestSkinLifecycleThroughAdminHTTP(t *testing.T) {
 	if got := request(t, r, "POST", "/skins/"+skinID+"/uploads", `{"filename":"asset.svg","content_type":"image/svg+xml","size":100}`, token); got.Code != 201 {
 		t.Fatalf("svg upload=%d", got.Code)
 	}
-	validPNG := testPNG(t, 10, 7)
+	validPNG := testPNG(t, 20, 7)
 	assetResponse := uploadSkinAssetRequest(t, r, token, skinID, "replacement.png", "image/png", validPNG)
 	var assetTicket struct {
 		AssetKey string `json:"asset_key"`
@@ -1730,11 +1730,11 @@ func TestSkinLifecycleThroughAdminHTTP(t *testing.T) {
 	if assetResponse.Code != http.StatusCreated || !strings.HasPrefix(assetTicket.AssetKey, "skins/backgrounds/") || signer.key != assetTicket.AssetKey || signer.size != int64(len(validPNG)) || !bytes.Equal(signer.body, validPNG) {
 		t.Fatalf("asset upload=%d key=%q body=%q response=%s", assetResponse.Code, signer.key, signer.body, assetResponse.Body.String())
 	}
-	validSVG := []byte(`<svg viewBox="0 0 10 7" xmlns="http://www.w3.org/2000/svg"></svg>`)
+	validSVG := []byte(`<svg viewBox="0 0 20 7" xmlns="http://www.w3.org/2000/svg"></svg>`)
 	if response := uploadSkinAssetRequest(t, r, token, skinID, "replacement.svg", "image/svg+xml", validSVG); response.Code != http.StatusCreated {
 		t.Fatalf("svg asset upload=%d %s", response.Code, response.Body.String())
 	}
-	if response := uploadSkinAssetRequest(t, r, token, skinID, "wrong.png", "image/png", testPNG(t, 7, 10)); response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "10:7") {
+	if response := uploadSkinAssetRequest(t, r, token, skinID, "wrong.png", "image/png", testPNG(t, 10, 7)); response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "20:7") {
 		t.Fatalf("wrong-ratio png upload=%d %s", response.Code, response.Body.String())
 	}
 	var invalidAssetBody bytes.Buffer
