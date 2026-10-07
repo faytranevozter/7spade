@@ -455,7 +455,7 @@ paths:
   /skins:
     get:
       summary: Get the active skin catalog
-      description: Returns enabled skins and their ordered, machine-readable unlock alternatives. Event-only skins are present only while their event is active.
+      description: Returns enabled skins and their ordered, machine-readable unlock alternatives. Event-only skins are present for published/enabled upcoming, active, and ended events. Earning remains restricted to the active event window.
       tags: [Skins]
       security:
         - bearerAuth: []

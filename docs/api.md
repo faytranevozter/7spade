@@ -985,7 +985,7 @@ Accepts `page` (default 1) and `per_page` (default 20, maximum 50). Returns `tra
 
 ### `GET /skins` *(authenticated)*
 
-Returns the active, catalog-visible skin catalog and ordered unlock alternatives. Event-only skins appear only while their event is active.
+Returns enabled, catalog-visible skins and ordered unlock alternatives. Event-only skins appear when their event is published/enabled, including upcoming and ended events; earning remains restricted to the active event window.
 
 ```json
 { "skins": [{ "id": "...", "skin_type": "avatar_frame", "name": "...", "description": "...", "asset_key": "...", "display_order": 10, "unlock_rules": [] }] }
@@ -1061,7 +1061,7 @@ Returns every enabled event as a lightweight discovery summary. Events are order
 
 ### `GET /events/{slug}` *(optional authentication)*
 
-Returns an enabled event, its status (`upcoming`, `active`, or `ended`), server timing information, event daily-login configuration, check-in state, and available skin rewards. With a registered bearer token, check-in progress and skin ownership are personalized. Anonymous and guest requests receive `authenticated: false` and zero check-in progress.
+Returns an enabled event, its status (`upcoming`, `active`, or `ended`), server timing information, event daily-login configuration, check-in state, and enabled skin rewards in all three timing states, including unowned rewards. With a registered bearer token, check-in progress and skin ownership are personalized. Anonymous and guest requests receive `authenticated: false` and zero check-in progress. Upcoming and ended rewards are discoverable but cannot be earned outside the active window.
 
 ```json
 {

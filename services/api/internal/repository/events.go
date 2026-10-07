@@ -289,7 +289,7 @@ func getEventSkinRewards(db *sql.DB, eventID string, userID *uuid.UUID, checkInC
 		JOIN skins s ON s.id = r.skin_id AND s.enabled = TRUE
 		LEFT JOIN achievements a ON a.id = r.achievement_id
 		WHERE r.event_id = $1 AND r.enabled = TRUE
-		  AND ($3 = 'active' OR EXISTS(SELECT 1 FROM user_skins us WHERE us.user_id = $2 AND us.skin_id = s.id))
+  AND ($3 IN ('upcoming', 'active', 'ended'))
 		ORDER BY s.display_order, s.id, r.name, r.id
 	`, eventID, user, status)
 	if err != nil {

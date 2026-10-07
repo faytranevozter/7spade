@@ -5,7 +5,7 @@ import { claimEventCheckIn, getEvent, type EventDetail } from '../api/events'
 import { formatSpades, notifyWalletChanged } from '../api/wallet'
 import { Button } from '../components/Button'
 import { SceneShell } from '../components/SceneShell'
-import { formatSkinUnlockRules } from '../components/skinUnlockRequirements'
+import { formatSkinUnlockRules, skinEventAvailability } from '../components/skinUnlockRequirements'
 import { useSkinAsset } from '../hooks/useSkinAsset'
 import { useAuth } from '../hooks/useAuth'
 import { decodeJwtClaims } from '../auth/claims'
@@ -178,8 +178,12 @@ function RewardCard({ reward, popoverOpen, onPopoverOpenChange }: {
   const hasProgress = progress !== undefined && target !== undefined
   const percent = hasProgress && target > 0 ? Math.min(100, Math.round((progress / target) * 100)) : 0
   const remaining = hasProgress ? Math.max(0, target - progress) : null
+  const eventRule = reward.skin.unlock_rules?.find((rule) => rule.event)
+  const availability = eventRule ? skinEventAvailability(eventRule) : null
   const status = reward.owned
     ? 'Unlocked and owned'
+    : availability && !availability.startsWith('Active')
+      ? availability
     : reward.requirement.completed
       ? 'Requirement completed'
       : remaining === null
@@ -197,6 +201,7 @@ function RewardCard({ reward, popoverOpen, onPopoverOpenChange }: {
     </div>
     <h4 className="text-sm font-medium text-spade-cream">{reward.skin.name}</h4>
     <p className="mt-1 min-h-10 text-xs text-spade-gray-3">{reward.skin.description}</p>
+    {!reward.owned && availability ? <p className="mt-2 text-xs text-spade-gray-2">{availability}</p> : null}
     {reward.owned ? (
       <Button className="mt-3 w-full" variant="secondary" disabled>Owned</Button>
     ) : (
