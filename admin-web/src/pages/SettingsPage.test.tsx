@@ -3,12 +3,14 @@ import {
   act,
   cleanup,
   fireEvent,
-  render,
+  render as testingRender,
   screen,
   waitFor,
   within,
 } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
+import type { ReactNode } from 'react'
+import { HashRouter } from 'react-router'
 import {
   getApplicationSettings,
   updateApplicationSetting,
@@ -24,12 +26,35 @@ vi.mock('../api/settings', () => ({
 
 afterEach(() => {
   cleanup()
+  window.history.replaceState(null, '', '/#/settings')
   vi.resetAllMocks()
 })
 
 function openSettingsTab(label: string) {
   fireEvent.click(screen.getByRole('button', { name: label }))
 }
+
+function render(ui: ReactNode) {
+  return testingRender(<HashRouter>{ui}</HashRouter>)
+}
+
+test('settings persists the selected tab in the URL after remounting', async () => {
+  window.history.replaceState(null, '', '/#/settings?other=kept')
+  const view = renderSettings()
+  openSettingsTab('Spades')
+  expect(window.location.hash).toBe('#/settings?other=kept&tab=spades')
+  view.unmount()
+  renderSettings()
+  expect(screen.getByRole('button', { name: 'Spades' })).toHaveAttribute('aria-current', 'page')
+  await screen.findByRole('heading', { name: 'Spades rewards' })
+})
+
+test('unknown URL settings tab falls back to Access', async () => {
+  window.history.replaceState(null, '', '/#/settings?tab=unknown')
+  renderSettings()
+  expect(screen.getByRole('button', { name: 'Access' })).toHaveAttribute('aria-current', 'page')
+  await screen.findByRole('heading', { name: 'Account access' })
+})
 
 test('welcome reward saves with compact consistent feedback', async () => {
   vi.mocked(getApplicationSettings).mockResolvedValue([

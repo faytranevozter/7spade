@@ -1,4 +1,5 @@
 import { type FormEvent, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import {
   getApplicationSettings,
   updateApplicationSetting,
@@ -201,7 +202,13 @@ export function SettingsPage() {
   const [persistedIntegers, setPersistedIntegers] = useState<Record<string, number>>({})
   const [strings, setStrings] = useState<Record<string, string>>({})
   const [persistedStrings, setPersistedStrings] = useState<Record<string, string>>({})
-  const [tab, setTab] = useState<(typeof tabs)[number]['id']>('access')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tab = tabs.find((item) => item.id === searchParams.get('tab'))?.id ?? 'access'
+  const setTab = (id: (typeof tabs)[number]['id']) => {
+    const next = new URLSearchParams(searchParams)
+    next.set('tab', id)
+    setSearchParams(next)
+  }
   const [reasons, setReasons] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
   const [savingKeys, setSavingKeys] = useState<Record<string, boolean>>({})
