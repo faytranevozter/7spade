@@ -936,7 +936,7 @@ Returns whether daily login is enabled plus the caller's current and best streak
 
 ### `POST /me/login-streak/claim` *(authenticated, registered only)*
 
-Claims the current calendar day's reward. The operation is idempotent within a day: a repeated call returns `newly_claimed: false`, `xp_delta: 0`, `spades_credited: "0"`, and does not duplicate skin grants or Spades credits. Spades are configured independently of XP in `feature_settings`.
+Claims the current calendar day's reward. The operation is idempotent within a day: a repeated call returns `newly_claimed: false`, `xp_delta: 0`, `spades_credited: 0`, and does not duplicate skin grants or Spades credits. Spades are configured independently of XP in `feature_settings`.
 
 Returns `409` with `{"error":"Daily login is disabled"}` when an administrator has disabled the feature. No streak, XP, or entitlement changes occur.
 
@@ -959,23 +959,23 @@ Global Daily Login persistence uses one `daily_login_reward_events` row per user
   "next_reward_day": 7,
   "new_skin_grants": [],
   "app_timezone": "+07:00",
-  "spades_available": "60",
-  "spades_credited": "60",
-  "spades_balance": "160"
+  "spades_available": 60,
+  "spades_credited": 60,
+  "spades_balance": 160
 }
 ```
 
 ### `GET /me/wallet` *(authenticated, registered only)*
 
-Returns `{"currency":"spades","balance":"160"}`. Balances are decimal strings to preserve full integer precision; a player without a wallet has balance `"0"`. This read does not grant rewards. Authenticated registration, sign-in, OAuth, and refresh flows attempt the one-time welcome grant for eligible accounts and return `welcome_credited` (decimal string, `"0"` on retry) with the token response.
+Returns `{"currency":"spades","balance":160}`. Balances are whole-number integers; a player without a wallet has balance `0`. This read does not grant rewards. Authenticated registration, sign-in, OAuth, and refresh flows attempt the one-time welcome grant for eligible accounts and return `welcome_credited` (integer, `0` on retry) with the token response.
 
-Welcome reward is a single integer setting, `spades_welcome_amount`; zero disables it. Eligibility is "no prior welcome transaction for this account" — there is no stored cutoff date, so any account without a `welcome` operation in `wallet_transactions` is eligible on its next authenticated request. Zero-amount transactions also consume eligibility, so a later amount increase does not backfill those accounts. Excluding pre-existing accounts is a manual data operation (inserting a zero-amount welcome transaction), not something the migration seeds. A successful authentication response carries the awarded amount; wallet reads never retrigger grants.
+Welcome reward is gated by a boolean setting, `spades_welcome_enabled`, with a separate integer amount `spades_welcome_amount`; when disabled no grant or ledger row is recorded, so the account stays eligible for a later enable. Eligibility is "no prior welcome transaction for this account" — there is no stored cutoff date, so any account without a `welcome` operation in `wallet_transactions` is eligible on its next authenticated request. An enabled reward with a zero amount still records a zero-amount transaction, consuming eligibility so a later amount increase does not backfill those accounts. Excluding pre-existing accounts is a manual data operation (inserting a zero-amount welcome transaction), not something the migration seeds. A successful authentication response carries the awarded amount; wallet reads never retrigger grants.
 
 Daily Login Spades follow the same base/step/max formula as Daily Login XP (`daily_login_spades_base`, `daily_login_spades_step`, `daily_login_spades_max`), gated by the existing `daily_login` toggle — there is no separate Spades enabled flag, and a base or step of zero simply yields zero Spades. Event check-in Spades belong to `events.reward_config.daily_login.spades_per_claim`, alongside XP; zero disables Spades while the shared event Daily Login enablement controls the whole claim. Admin event create/update requests and responses use `reward_config.daily_login.spades_per_claim` (integer, 0–1,000,000,000), not a top-level field. It is persisted atomically with the event audit and shown on event detail. Publication snapshots include the amount in `event_versions.reward_config`. There are no event Spades feature settings. For `type: options`, the selected scalar is stored in `value`; available `{label,value}` choices are stored separately in `options` and displayed as a select control.
 
 ### `GET /me/wallet/transactions` *(authenticated, registered only)*
 
-Accepts `page` (default 1) and `per_page` (default 20, maximum 50). Returns `transactions`, `total`, and `page`. Each transaction includes `id`, signed decimal-string `amount`, decimal-string `balance_after`, `reason`, `source`, and `created_at`. Zero-amount reward-processing records are excluded from both the list and total. These endpoints only expose the caller's wallet; guests receive `401`.
+Accepts `page` (default 1) and `per_page` (default 20, maximum 50). Returns `transactions`, `total`, and `page`. Each transaction includes `id`, signed integer `amount`, integer `balance_after`, `reason`, `source`, and `created_at`. Zero-amount reward-processing records are excluded from both the list and total. These endpoints only expose the caller's wallet; guests receive `401`.
 
 `last_claim_date` and `next_reward_day` are `null` when unavailable. `new_skin_grants` contains skin metadata plus its unlock `source`; `unlock_rules` is `null` on these grant entries because the claim response does not reload the catalog rules.
 
@@ -1075,7 +1075,7 @@ Returns an enabled event, its status (`upcoming`, `active`, or `ended`), server 
     "ends_at": "2026-09-01T00:00:00Z",
     "app_timezone": "+07:00",
     "status": "active",
-    "daily_login": { "enabled": true, "xp_per_claim": 100, "spades_per_claim": "40" },
+    "daily_login": { "enabled": true, "xp_per_claim": 100, "spades_per_claim": 40 },
     "server_time": "2026-08-27T10:00:00Z"
   },
   "check_in": { "authenticated": true, "count": 3, "claimed_today": false, "next_claim_at": "2026-08-28T00:00:00Z" },
@@ -1089,15 +1089,15 @@ Returns an enabled event, its status (`upcoming`, `active`, or `ended`), server 
 
 Event attendance stays in `event_check_ins`. Combined history is stored in `event_check_in_reward_events`, one row per event/user/application-local claim date, with the event revision, XP delta, actual credited Spades delta, and timestamp. XP before/after snapshots are not stored in this history. Historical XP rows retain their deltas and revisions with `spades_delta = 0`; no wallet backfill occurs. Attendance, XP, skins, wallet/ledger changes, and reward history commit atomically. Retries and concurrent claims do not create another reward row or credit again, including after event republishing on the same day. `wallet_transactions` remains the authoritative Spades ledger. The endpoint response, including current `xp_after`, is unchanged.
 
-One claim awards today's event XP, configured Spades, and applicable skins together in one database transaction. There is no separate Spades claim button or endpoint. The operation is idempotent within the application-local day; duplicates return zero `xp_delta` and `spades_credited`. Spades amounts and balances are decimal strings.
+One claim awards today's event XP, configured Spades, and applicable skins together in one database transaction. There is no separate Spades claim button or endpoint. The operation is idempotent within the application-local day; duplicates return zero `xp_delta` and `spades_credited`. Spades amounts and balances are whole-number integers.
 
 ```json
 {
   "newly_claimed": true,
   "check_in": { "authenticated": true, "count": 4, "claimed_today": true, "next_claim_at": "2026-08-28T00:00:00Z" },
   "xp_delta": 100,
-  "spades_credited": "40",
-  "spades_balance": "65",
+  "spades_credited": 40,
+  "spades_balance": 65,
   "xp_after": 1250,
   "level": 6,
   "skin_grants": []

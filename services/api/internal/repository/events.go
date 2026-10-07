@@ -16,7 +16,7 @@ var ErrEventDailyLoginDisabled = errors.New("event daily login is disabled")
 type EventDailyLogin struct {
 	Enabled        bool  `json:"enabled"`
 	XPPerClaim     int   `json:"xp_per_claim"`
-	SpadesPerClaim int64 `json:"spades_per_claim,string"`
+	SpadesPerClaim int64 `json:"spades_per_claim"`
 }
 
 type Event struct {
@@ -122,8 +122,8 @@ type EventDetail struct {
 }
 
 type EventClaimResult struct {
-	SpadesCredited int64        `json:"spades_credited,string"`
-	SpadesBalance  int64        `json:"spades_balance,string"`
+	SpadesCredited int64        `json:"spades_credited"`
+	SpadesBalance  int64        `json:"spades_balance"`
 	NewlyClaimed   bool         `json:"newly_claimed"`
 	CheckIn        EventCheckIn `json:"check_in"`
 	XPDelta        int          `json:"xp_delta"`

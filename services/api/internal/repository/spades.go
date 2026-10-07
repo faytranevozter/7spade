@@ -93,8 +93,8 @@ func CreditSpades(tx *sql.Tx, userID uuid.UUID, key, reason, source string, amou
 
 type WalletTransaction struct {
 	ID           string    `json:"id"`
-	Amount       string    `json:"amount"`
-	BalanceAfter string    `json:"balance_after"`
+	Amount       int64     `json:"amount"`
+	BalanceAfter int64     `json:"balance_after"`
 	Reason       string    `json:"reason"`
 	Source       string    `json:"source"`
 	CreatedAt    time.Time `json:"created_at"`
@@ -106,17 +106,27 @@ func WalletBalance(db *sql.DB, userID uuid.UUID) (int64, error) {
 	return balance, err
 }
 
-// ClaimWelcomeSpades grants on account authentication/registration. Eligibility
-// is "no prior welcome transaction for this user" -- CreditSpades' operation-key
-// check already makes the grant one-time and idempotent. There is no stored
-// eligibility cutoff; excluding pre-existing accounts, if desired, is a manual
-// one-off data operation (inserting a zero-amount welcome transaction), not code.
+// ClaimWelcomeSpades grants on account authentication/registration when the
+// welcome reward is enabled. Eligibility is "no prior welcome transaction for
+// this user" -- CreditSpades' operation-key check already makes the grant
+// one-time and idempotent. When the reward is disabled no grant and no ledger
+// row are recorded, so the account stays eligible for a later enable. There is
+// no stored eligibility cutoff; excluding pre-existing accounts, if desired, is
+// a manual one-off data operation (inserting a zero-amount welcome transaction),
+// not code.
 func ClaimWelcomeSpades(db *sql.DB, userID uuid.UUID) (int64, int64, error) {
 	tx, err := db.Begin()
 	if err != nil {
 		return 0, 0, err
 	}
 	defer tx.Rollback()
+	var enabled bool
+	if err := tx.QueryRow(`SELECT (value #>> '{}')::boolean FROM feature_settings WHERE key = 'spades_welcome_enabled' AND type = 'boolean' FOR SHARE`).Scan(&enabled); err != nil {
+		return 0, 0, err
+	}
+	if !enabled {
+		return 0, 0, nil
+	}
 	var amount int64
 	if err := tx.QueryRow(`SELECT (value #>> '{}')::bigint FROM feature_settings WHERE key = 'spades_welcome_amount' AND type = 'integer' FOR SHARE`).Scan(&amount); err != nil {
 		return 0, 0, err
@@ -136,7 +146,7 @@ func WalletHistory(db *sql.DB, userID uuid.UUID, page, perPage int) ([]WalletTra
 	if err := db.QueryRow(`SELECT COUNT(*) FROM wallet_transactions WHERE user_id = $1 AND amount <> 0`, userID).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := db.Query(`SELECT id, amount::text, balance_after::text, reason, source_ref, created_at FROM wallet_transactions WHERE user_id = $1 AND amount <> 0 ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3`, userID, perPage, (page-1)*perPage)
+	rows, err := db.Query(`SELECT id, amount, balance_after, reason, source_ref, created_at FROM wallet_transactions WHERE user_id = $1 AND amount <> 0 ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3`, userID, perPage, (page-1)*perPage)
 	if err != nil {
 		return nil, 0, err
 	}

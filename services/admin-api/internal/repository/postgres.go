@@ -532,10 +532,10 @@ func (s *PostgresStore) GetUser(ctx context.Context, id string, sensitive bool) 
 	if err != nil {
 		return UserDetail{}, err
 	}
-	if err := s.db.QueryRowContext(ctx, `SELECT COALESCE((SELECT balance::text FROM user_wallets WHERE user_id = $1), '0')`, id).Scan(&result.WalletBalance); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT COALESCE((SELECT balance FROM user_wallets WHERE user_id = $1), 0)`, id).Scan(&result.WalletBalance); err != nil {
 		return UserDetail{}, err
 	}
-	transactions, err := s.db.QueryContext(ctx, `SELECT id, amount::text, balance_after::text, reason, source_ref, created_at FROM wallet_transactions WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT 100`, id)
+	transactions, err := s.db.QueryContext(ctx, `SELECT id, amount, balance_after, reason, source_ref, created_at FROM wallet_transactions WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT 100`, id)
 	if err != nil {
 		return UserDetail{}, err
 	}

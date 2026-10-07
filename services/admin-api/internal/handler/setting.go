@@ -14,6 +14,7 @@ import (
 const dailyLoginSettingKey = "daily_login"
 
 var applicationSettingKeys = map[string]bool{
+	"spades_welcome_enabled":      true,
 	"spades_welcome_amount":       true,
 	"daily_login":                 true,
 	"daily_login_xp_base":         true,
@@ -148,13 +149,13 @@ func (h *AdminHandler) updateApplicationSetting(c *gin.Context, key string) {
 }
 
 func validSpadesSetting(key string, raw json.RawMessage) bool {
-	if key == "spades_welcome_amount" {
-		if strings.HasSuffix(key, "_enabled") {
-			var v bool
-			return json.Unmarshal(raw, &v) == nil
-		}
+	switch key {
+	case "spades_welcome_amount":
 		var v int64
 		return json.Unmarshal(raw, &v) == nil && v >= 0 && v <= 1_000_000_000
+	case "spades_welcome_enabled":
+		var v bool
+		return json.Unmarshal(raw, &v) == nil
 	}
 	return false
 }

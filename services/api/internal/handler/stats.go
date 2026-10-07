@@ -3,7 +3,6 @@ package handler
 import (
 	"database/sql"
 	"errors"
-	"fmt"
 	"log"
 	"net/http"
 	"time"
@@ -160,9 +159,9 @@ func loginStreakResponse(result repository.DailyLoginResult) gin.H {
 		"next_reward_day":         result.NextRewardDay,
 		"new_skin_grants":         result.SkinGrants,
 		"app_timezone":            result.AppTimezone,
-		"spades_available":        fmt.Sprint(result.SpadesAvailable),
-		"spades_credited":         fmt.Sprint(result.SpadesCredited),
-		"spades_balance":          fmt.Sprint(result.SpadesBalance),
+		"spades_available":        result.SpadesAvailable,
+		"spades_credited":         result.SpadesCredited,
+		"spades_balance":          result.SpadesBalance,
 	}
 }
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../api/client'
 import { claimEventCheckIn, getEvent, type EventDetail } from '../api/events'
+import { formatSpades, notifyWalletChanged } from '../api/wallet'
 import { Button } from '../components/Button'
 import { SceneShell } from '../components/SceneShell'
 import { formatSkinUnlockRules } from '../components/skinUnlockRequirements'
@@ -91,7 +92,8 @@ export function EventPage() {
         const skinText = result.skin_grants.length
           ? ` Unlocked ${result.skin_grants.map((skin) => skin.name).join(', ')}.`
           : ''
-        setClaimNotice(`Claimed ${result.xp_delta} XP + ${BigInt(result.spades_credited ?? '0').toLocaleString()} Spades. You are now level ${result.level}.${skinText}`)
+        setClaimNotice(`Claimed ${result.xp_delta} XP + ${formatSpades(result.spades_credited)} Spades. You are now level ${result.level}.${skinText}`)
+        notifyWalletChanged()
       } else {
         setClaimNotice('Today’s event reward was already claimed.')
       }
@@ -128,7 +130,7 @@ export function EventPage() {
               <p className="mt-2 font-mono text-[11px] uppercase tracking-wider text-spade-gray-3">Resets at 00:00 {formatAppTimezone(event.app_timezone)}</p>
             </div>
             {event.status === 'active' ? (
-              isRegistered ? <Button disabled={claiming || detail.check_in.claimed_today} onClick={claim}>{detail.check_in.claimed_today ? 'Checked in today' : claiming ? 'Claiming...' : `Claim today · +${event.daily_login.xp_per_claim} XP + ${BigInt(event.daily_login.spades_per_claim ?? '0').toLocaleString()} Spades`}</Button>
+              isRegistered ? <Button disabled={claiming || detail.check_in.claimed_today} onClick={claim}>{detail.check_in.claimed_today ? 'Checked in today' : claiming ? 'Claiming...' : `Claim today · +${event.daily_login.xp_per_claim} XP + ${formatSpades(event.daily_login.spades_per_claim)} Spades`}</Button>
                 : <Link className="rounded-spade-md bg-spade-gold px-5 py-3 text-center font-medium text-spade-bg" to="/auth">Sign in to check in</Link>
             ) : <p className="font-mono text-xs uppercase tracking-wider text-spade-gray-3">Check-ins {event.status === 'upcoming' ? 'open when the event starts' : 'are closed'}</p>}
           </section>

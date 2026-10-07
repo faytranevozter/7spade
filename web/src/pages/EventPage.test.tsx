@@ -16,7 +16,7 @@ const detail: EventDetail = {
     id: 'event-1', slug: 'harvest', name: 'Harvest', summary: '', description: 'Event rewards',
     starts_at: '2026-09-01T00:00:00Z', ends_at: '2026-10-01T00:00:00Z',
     app_timezone: 'UTC', status: 'active', server_time: '2026-09-28T12:00:00Z',
-    daily_login: { enabled: true, xp_per_claim: 100, spades_per_claim: '40' },
+    daily_login: { enabled: true, xp_per_claim: 100, spades_per_claim: 40 },
   },
   check_in: { authenticated: true, count: 0, claimed_today: false },
   skin_rewards: [],
@@ -26,7 +26,7 @@ test('one event claim button requests and confirms XP and Spades together', asyn
   vi.mocked(getEvent).mockResolvedValueOnce(detail).mockResolvedValue({ ...detail, check_in: { authenticated: true, count: 1, claimed_today: true } })
   vi.mocked(claimEventCheckIn).mockResolvedValue({
     newly_claimed: true, check_in: { authenticated: true, count: 1, claimed_today: true },
-    xp_delta: 100, xp_after: 100, level: 1, spades_credited: '40', spades_balance: '65', skin_grants: [],
+    xp_delta: 100, xp_after: 100, level: 1, spades_credited: 40, spades_balance: 65, skin_grants: [],
   })
   render(<MemoryRouter initialEntries={['/events/harvest']}><Routes><Route path="/events/:slug" element={<EventPage />} /></Routes></MemoryRouter>)
   const claim = await screen.findByRole('button', { name: 'Claim today · +100 XP + 40 Spades' })

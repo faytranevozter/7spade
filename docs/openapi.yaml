@@ -270,7 +270,8 @@ paths:
                   access_token:
                     type: string
                   welcome_credited:
-                    type: string
+                    type: integer
+                    format: int64
                     description: Spades newly credited at authentication; zero on retries.
                   refresh_token:
                     type: string
@@ -1617,7 +1618,7 @@ components:
       properties:
         access_token: { type: string }
         refresh_token: { type: string }
-        welcome_credited: { type: string, description: Spades newly credited on this authentication. }
+        welcome_credited: { type: integer, format: int64, description: Spades newly credited on this authentication. }
 
     JwtResponse:
       type: object
@@ -1625,7 +1626,8 @@ components:
         jwt:
           type: string
         welcome_credited:
-          type: string
+          type: integer
+          format: int64
           description: Spades newly credited on registration, login, or refresh; zero on retries.
 
     MeResponse:
@@ -2505,13 +2507,16 @@ components:
           type: string
           description: UTC or the current numeric UTC offset used to determine the calendar day.
         spades_available:
-          type: string
+          type: integer
+          format: int64
           description: Preview of Spades available on the next claim, not newly credited.
         spades_credited:
-          type: string
+          type: integer
+          format: int64
           description: Amount newly credited by this request; zero on duplicate claims.
         spades_balance:
-          type: string
+          type: integer
+          format: int64
 
     WalletTransaction:
       type: object
@@ -2521,9 +2526,11 @@ components:
           type: string
           format: uuid
         amount:
-          type: string
+          type: integer
+          format: int64
         balance_after:
-          type: string
+          type: integer
+          format: int64
         reason:
           type: string
         source:
@@ -2579,7 +2586,8 @@ components:
           minimum: 1
           maximum: 1000000
         spades_per_claim:
-          type: string
+          type: integer
+          format: int64
           description: Spades preview awarded by the same event check-in claim as XP.
 
     EventSummary:
@@ -2675,10 +2683,12 @@ components:
       required: [newly_claimed, check_in, xp_delta, xp_after, level, skin_grants]
       properties:
         spades_credited:
-          type: string
+          type: integer
+          format: int64
           description: Spades newly credited; zero for duplicate claims.
         spades_balance:
-          type: string
+          type: integer
+          format: int64
           description: Current Spades wallet balance.
         newly_claimed:
           type: boolean

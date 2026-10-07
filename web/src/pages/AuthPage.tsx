@@ -54,7 +54,7 @@ export function AuthPage() {
     setLoginIsLoading(true)
     try {
       const response = await postLogin(email, password)
-      if (response.welcome_credited && BigInt(response.welcome_credited) > 0n) sessionStorage.setItem('seven_spade_welcome_credited', response.welcome_credited)
+      if (response.welcome_credited && response.welcome_credited > 0) sessionStorage.setItem('seven_spade_welcome_credited', String(response.welcome_credited))
       login(response.jwt)
       navigate('/lobby', { replace: true })
     } catch (err) {

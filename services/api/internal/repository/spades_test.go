@@ -15,6 +15,7 @@ func TestZeroWelcomeAmountDoesNotBlockAuthentication(t *testing.T) {
 	defer db.Close()
 	id := uuid.New()
 	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT .*spades_welcome_enabled").WillReturnRows(sqlmock.NewRows([]string{"enabled"}).AddRow(true))
 	mock.ExpectQuery("SELECT .*spades_welcome_amount").WillReturnRows(sqlmock.NewRows([]string{"amount"}).AddRow(0))
 	mock.ExpectExec("INSERT INTO user_wallets").WithArgs(id).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery("SELECT balance FROM user_wallets").WithArgs(id).WillReturnRows(sqlmock.NewRows([]string{"balance"}).AddRow(0))
@@ -30,6 +31,24 @@ func TestZeroWelcomeAmountDoesNotBlockAuthentication(t *testing.T) {
 	}
 }
 
+func TestDisabledWelcomeSkipsGrantWithoutLedger(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT .*spades_welcome_enabled").WillReturnRows(sqlmock.NewRows([]string{"enabled"}).AddRow(false))
+	mock.ExpectRollback()
+	credited, _, err := ClaimWelcomeSpades(db, uuid.New())
+	if err != nil || credited != 0 {
+		t.Fatalf("disabled welcome: credited=%d err=%v", credited, err)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestInvalidWelcomeAmountFailsBeforeGrant(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	if err != nil {
@@ -37,6 +56,7 @@ func TestInvalidWelcomeAmountFailsBeforeGrant(t *testing.T) {
 	}
 	defer db.Close()
 	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT .*spades_welcome_enabled").WillReturnRows(sqlmock.NewRows([]string{"enabled"}).AddRow(true))
 	mock.ExpectQuery("SELECT .*spades_welcome_amount").WillReturnRows(sqlmock.NewRows([]string{"amount"}).AddRow(-1))
 	mock.ExpectRollback()
 	if _, _, err := ClaimWelcomeSpades(db, uuid.New()); err == nil {

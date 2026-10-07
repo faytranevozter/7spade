@@ -44,7 +44,7 @@ Ordinary match rewards are excluded from the proposed first release, interpretin
 
 Application-wide Spades values are persisted in `feature_settings`, using the project's existing settings access and administration patterns. This includes:
 
-- Welcome reward amount (zero disables it).
+- Welcome reward enable flag and amount.
 - Independent Daily Login Spades base/step/max values, sharing the existing `daily_login` toggle.
 - Event Spades amounts are the exception: they belong to `events.reward_config.daily_login.spades_per_claim`.
 - Any configurable limits or rollout policies required by the current reward and wallet scope.
@@ -59,7 +59,8 @@ Each setting holds one scalar value. There is no global Spades earning toggle.
 
 | Setting | Value |
 |---|---|
-| `spades_welcome_amount` | Nonnegative integer; zero disables welcome credits |
+| `spades_welcome_enabled` | Boolean; when false the welcome reward is not delivered and does not consume eligibility |
+| `spades_welcome_amount` | Nonnegative integer; granted once when the welcome reward is enabled |
 | `daily_login_spades_base` | Nonnegative integer, seeded as zero |
 | `daily_login_spades_step` | Nonnegative integer, seeded as zero |
 | `daily_login_spades_max` | Nonnegative integer, seeded as zero |
@@ -127,9 +128,9 @@ Balance changes and ledger inserts commit together. Concurrent grants cannot los
 - Persist a unique grant identity so retries, repeat logins, and multiple devices cannot duplicate it.
 - Changes to the amount do not requalify previously rewarded accounts.
 - Proposed delivery: automatic grant when the account first becomes eligible, followed by an informational notification.
-- Configure a single nonnegative integer amount independently from Daily Login and events; zero disables credits.
+- Configure an enable flag (`spades_welcome_enabled`) and a nonnegative integer amount (`spades_welcome_amount`), independently from Daily Login and events.
 
-Authentication flows (registration, sign-in, OAuth, refresh) attempt the grant; wallet reads never grant it. Eligibility is no prior `welcome` operation in `wallet_transactions`, with no account-creation cutoff. A zero-amount first operation consumes eligibility permanently, preventing later increases from backfilling the account. Existing-account exclusion is a manual operation outside the migration; no existing users are seeded automatically. Until that manual exclusion occurs, any account without a welcome transaction is eligible. Only the launch amount remains pending approval.
+Authentication flows (registration, sign-in, OAuth, refresh) attempt the grant; wallet reads never grant it. Eligibility is no prior `welcome` operation in `wallet_transactions`, with no account-creation cutoff. When the reward is disabled, no grant or ledger row is recorded, so the account stays eligible for a later enable; an enabled reward with a zero amount still records a zero-amount first operation, consuming eligibility and preventing later increases from backfilling. Existing-account exclusion is a manual operation outside the migration; no existing users are seeded automatically. Until that manual exclusion occurs, any account without a welcome transaction is eligible. Only the launch amount remains pending approval.
 
 ## 7. Daily Login integration
 
@@ -249,7 +250,7 @@ Extend:
 - `GET /me/login-streak`
 - `POST /me/login-streak/claim`
 
-Preserve existing fields and add available Spades reward, amount newly credited, and current balance as decimal strings. Reward preview and newly granted amount must be distinct. Duplicate claims report no new credit. There is no configuration revision field.
+Preserve existing fields and add available Spades reward, amount newly credited, and current balance as JSON integers. Reward preview and newly granted amount must be distinct. Duplicate claims report no new credit. There is no configuration revision field.
 
 ### Configuration administration
 
@@ -272,9 +273,9 @@ Follow existing HTTP/error conventions with stable codes for authentication, acc
 | Daily Login | User + existing claim date |
 | Event | User + event reward + occurrence |
 
-Use integer storage and validated numeric limits. API and frontend handling must preserve exact values and prevent overflow or unsafe conversions.
+Use integer storage and validated numeric limits, and serialize amounts as JSON integers (numbers). Amounts are bounded well below JavaScript's safe-integer limit (2^53), so exact whole-number values are preserved end to end without overflow or precision loss.
 
-The unreleased feature is contained in one migration, `052_spades_currency.sql`, creating `user_wallets`, `wallet_transactions`, the options column, and scalar default settings. It creates no separate claims table, settings version column, configuration revision column, or existing-user seed data.
+The unreleased feature is contained in `052_spades_currency.sql`, creating `user_wallets`, `wallet_transactions`, the options column, and scalar default settings including `spades_welcome_enabled`. It creates no separate claims table, settings version column, configuration revision column, or existing-user seed data.
 
 ## 13. Existing integration points
 

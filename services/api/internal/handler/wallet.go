@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"log"
 	"net/http"
-	"strconv"
 
 	"github.com/faytranevozter/7spade/services/api/internal/repository"
 	"github.com/gin-gonic/gin"
@@ -23,7 +22,7 @@ func (h WalletHandler) Balance(c *gin.Context) {
 		JSONError(c, http.StatusInternalServerError, "Failed to load wallet")
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"currency": "spades", "balance": strconv.FormatInt(balance, 10)})
+	c.JSON(http.StatusOK, gin.H{"currency": "spades", "balance": balance})
 }
 
 func (h WalletHandler) History(c *gin.Context) {

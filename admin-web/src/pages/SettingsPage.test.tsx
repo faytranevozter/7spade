@@ -31,6 +31,29 @@ function openSettingsTab(label: string) {
   fireEvent.click(screen.getByRole('button', { name: label }))
 }
 
+test('welcome reward saves with compact consistent feedback', async () => {
+  vi.mocked(getApplicationSettings).mockResolvedValue([
+    { key: 'spades_welcome_enabled', type: 'boolean', value: false },
+    { key: 'spades_welcome_amount', type: 'integer', value: 25 },
+  ])
+  vi.mocked(updateApplicationSetting).mockResolvedValue({
+    key: 'spades_welcome_enabled', type: 'boolean', value: true,
+  })
+  renderSettingsWithDailyLogin()
+  openSettingsTab('Spades')
+  const form = screen.getByRole('form', { name: 'Welcome Spades reward enabled' })
+  const toggle = await within(form).findByRole('checkbox')
+  await waitFor(() => expect(toggle).toBeEnabled())
+  fireEvent.click(toggle)
+  fireEvent.change(within(form).getByRole('textbox'), { target: { value: 'Enable welcome rewards' } })
+  fireEvent.click(within(form).getByRole('button', { name: 'Save Welcome Spades reward' }))
+  const feedback = await within(form).findByRole('status')
+  expect(feedback).toHaveTextContent('Welcome Spades reward enabled')
+  expect(feedback).toHaveClass('border-admin-success-border', 'rounded-admin-input')
+  expect(updateApplicationSetting).toHaveBeenCalledWith('token', 'spades_welcome_enabled', true, 'Enable welcome rewards')
+  expect(screen.queryByText(/there is no cutoff date/)).not.toBeInTheDocument()
+})
+
 test('administrator disables room creation with an audit reason', async () => {
   vi.mocked(getApplicationSettings).mockResolvedValue([
     { key: 'daily_login', type: 'boolean', value: true },

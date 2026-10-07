@@ -186,7 +186,7 @@ type UserPage struct {
 }
 
 type UserDetail struct {
-	WalletBalance      string                  `json:"wallet_balance"`
+	WalletBalance      int64                   `json:"wallet_balance"`
 	WalletTransactions []UserWalletTransaction `json:"wallet_transactions"`
 	User               User                    `json:"user"`
 	Providers          []string                `json:"providers"`
@@ -200,8 +200,8 @@ type UserDetail struct {
 
 type UserWalletTransaction struct {
 	ID           string    `json:"id"`
-	Amount       string    `json:"amount"`
-	BalanceAfter string    `json:"balance_after"`
+	Amount       int64     `json:"amount"`
+	BalanceAfter int64     `json:"balance_after"`
 	Reason       string    `json:"reason"`
 	Source       string    `json:"source"`
 	CreatedAt    time.Time `json:"created_at"`

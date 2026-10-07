@@ -13,7 +13,6 @@ import (
 	"log"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -260,7 +259,7 @@ func (h OAuthHandler) completeMobileLogin(c *gin.Context, profile repository.OAu
 		JSONError(c, http.StatusInternalServerError, "internal error")
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"access_token": appJWT, "refresh_token": refreshToken, "welcome_credited": strconv.FormatInt(welcomeCredited, 10)})
+	c.JSON(http.StatusOK, gin.H{"access_token": appJWT, "refresh_token": refreshToken, "welcome_credited": welcomeCredited})
 }
 
 func (h OAuthHandler) URL(c *gin.Context) {
@@ -416,7 +415,7 @@ func (h OAuthHandler) Callback(c *gin.Context) {
 	// Native clients (which sent a deep-link redirect_uri) have no cookie jar, so
 	// also return the refresh token in the body. Web clients ignore this field
 	// and use the HttpOnly cookie instead.
-	resp := gin.H{"access_token": appJWT, "welcome_credited": strconv.FormatInt(welcomeCredited, 10)}
+	resp := gin.H{"access_token": appJWT, "welcome_credited": welcomeCredited}
 	if redirectURI != "" {
 		resp["refresh_token"] = refreshToken
 	}

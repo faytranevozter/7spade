@@ -1,9 +1,9 @@
 -- Spades: an in-game currency. Every configurable amount is one scalar row in
--- feature_settings (BIGINT balances/ledger; Go int64; decimal strings in JSON).
+-- feature_settings (BIGINT balances/ledger; Go int64; integers in JSON).
 --
 -- Daily Login Spades reuses the existing `daily_login` toggle and follows the
 -- same base/step/max formula as Daily Login XP, so it needs no toggle of its
--- own. Welcome reward is a single integer amount; zero disables it. Welcome
+-- own. Welcome reward has an enable flag and a separate integer amount. Welcome
 -- eligibility is "no prior welcome transaction", not a stored cutoff date --
 -- excluding pre-launch accounts is a manual one-off data operation, not code.
 -- Event check-in Spades use one per-event amount (zero disables credits); there
@@ -41,6 +41,7 @@ INSERT INTO feature_settings (key, type, value) VALUES
     ('daily_login_spades_base', 'integer', '0'::jsonb),
     ('daily_login_spades_step', 'integer', '0'::jsonb),
     ('daily_login_spades_max', 'integer', '0'::jsonb),
+    ('spades_welcome_enabled', 'boolean', 'false'::jsonb),
     ('spades_welcome_amount', 'integer', '0'::jsonb)
 ON CONFLICT (key) DO NOTHING;
 

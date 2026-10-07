@@ -12,6 +12,17 @@ import type { FeatureSetting } from '../api/settings'
 const spadesInputClass = 'border-admin-border-input bg-admin-canvas text-admin-ink rounded-admin-input min-w-0 border px-3 py-2'
 const spadesSaveClass = 'bg-admin-accent border-admin-accent-border text-admin-button-ink rounded-admin-input w-full border px-5 py-2.5 font-bold disabled:opacity-50 sm:w-fit'
 
+function SettingsFeedback({ error, status }: { error?: string; status?: string }) {
+  if (error) return <Notice variant="error">{error}</Notice>
+  if (!status) return null
+  return (
+    <div role="status" className="border-admin-success-border bg-admin-success-bg text-admin-success mt-4 flex items-start gap-2 rounded-admin-input border px-3 py-2 text-sm">
+      <span aria-hidden="true" className="shrink-0">✓</span>
+      <span className="min-w-0 wrap-break-word">{status}</span>
+    </div>
+  )
+}
+
 function SpadesSaveFields({ title, reason, onReasonChange, saving, disabled, error, status }: {
   title: string
   reason: string
@@ -32,8 +43,7 @@ function SpadesSaveFields({ title, reason, onReasonChange, saving, disabled, err
           {saving ? 'Saving...' : `Save ${title}`}
         </button>
       </div>
-      {error ? <Notice variant="error">{error}</Notice> : null}
-      {status ? <p role="status" className="text-admin-accent mt-4">{status}</p> : null}
+      <SettingsFeedback error={error} status={status} />
     </>
   )
 }
@@ -65,7 +75,7 @@ const numericControls = [
   { key: 'friend_request_daily_limit', title: 'Daily friend request limit', min: 1, max: 500, description: 'Maximum friend request attempts per player in a 24-hour window.' },
   { key: 'player_emote_cooldown_ms', title: 'Player emote cooldown (ms)', min: 250, max: 30000, description: 'Minimum gap between emotes from one seated player.' },
   { key: 'spectator_emote_cooldown_ms', title: 'Spectator emote cooldown (ms)', min: 250, max: 30000, description: 'Minimum gap between emotes from one spectator.' },
-  { key: 'spades_welcome_amount', title: 'Welcome Spades reward', min: 0, max: 1_000_000_000, description: "Spades granted once on a new account's first authenticated request. Zero disables the reward." },
+  { key: 'spades_welcome_amount', title: 'Welcome Spades reward', min: 0, max: 1_000_000_000, description: "Spades granted once on a new account's first authenticated request, when the welcome reward is enabled." },
 ] as const
 
 const tabs = [
@@ -363,6 +373,7 @@ export function SettingsPage() {
     setSavingKeys((current) => ({ ...current, [key]: true }))
     setErrors((current) => ({ ...current, [key]: '' }))
     try {
+      setStatuses((current) => ({ ...current, [key]: '' }))
       const setting = await updateApplicationSetting(token, key, integers[key], reasons[key].trim())
       setPersistedIntegers((current) => ({ ...current, [key]: setting.value as number }))
       setReasons((current) => ({ ...current, [key]: '' }))
@@ -380,6 +391,7 @@ export function SettingsPage() {
     setSavingKeys((current) => ({ ...current, [key]: true }))
     setErrors((current) => ({ ...current, [key]: '' }))
     try {
+      setStatuses((current) => ({ ...current, [key]: '' }))
       const setting = await updateApplicationSetting(token, key, strings[key], reasons[key].trim())
       setPersistedStrings((current) => ({ ...current, [key]: setting.value as string }))
       setReasons((current) => ({ ...current, [key]: '' }))
@@ -395,6 +407,7 @@ export function SettingsPage() {
     setSavingKeys((state) => ({ ...state, [setting.key]: true }))
     setErrors((state) => ({ ...state, [setting.key]: '' }))
     try {
+      setStatuses((state) => ({ ...state, [setting.key]: '' }))
       const saved = await updateApplicationSetting(token, setting.key, JSON.parse(optionDrafts[setting.key]) as FeatureSetting['value'], reasons[setting.key].trim())
       setOptionSettings((state) => ({ ...state, [setting.key]: saved }))
       setStatuses((state) => ({ ...state, [setting.key]: 'Saved' }))
@@ -432,9 +445,26 @@ export function SettingsPage() {
         </AdminPanel></form>)}
         {tab === 'spades' && <section aria-label="Spades configuration">
           <h2 className="text-admin-ink-strong text-xl font-semibold">Spades rewards</h2>
-          <p className="text-admin-muted mt-1">Daily Login Spades are configured alongside Daily Login XP on the Experience tab. Event check-in Spades are configured on each event's edit page.</p>
-          <p className="text-admin-muted mt-1">Welcome eligibility is a new account's first authenticated request; there is no cutoff date and past grants are never re-evaluated after this amount changes.</p>
+          <p className="text-admin-muted mt-1">Manage welcome rewards here. Daily Login rewards are on Experience; event rewards are on each event.</p>
           <div className="mt-4 grid gap-4">
+            <form aria-label="Welcome Spades reward enabled" onSubmit={(event) => void save(event, 'spades_welcome_enabled', 'Welcome Spades reward')}>
+              <AdminPanel>
+                <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:gap-6">
+                  <div className="min-w-0">
+                    <h3 className="text-admin-ink-strong text-admin-heading">Welcome Spades reward</h3>
+                    <p className="text-admin-muted mt-2 max-w-2xl leading-relaxed">Grant Spades once per eligible account. Disabling preserves eligibility.</p>
+                    <p className="text-admin-muted mt-2 text-sm">{settings['spades_welcome_enabled'] === undefined ? (loading ? 'Loading...' : 'Unavailable') : `Currently ${settings['spades_welcome_enabled'] ? 'enabled' : 'disabled'}`}</p>
+                  </div>
+                  <ToggleField aria-label="Welcome Spades reward enabled" label="Welcome Spades reward" checked={settings['spades_welcome_enabled'] ?? false} disabled={loading || !!savingKeys['spades_welcome_enabled'] || !canWrite || settings['spades_welcome_enabled'] === undefined} onChange={(event) => setSettings((current) => ({ ...current, 'spades_welcome_enabled': event.target.checked }))} showState className="min-w-0 shrink-0" />
+                </div>
+                {canWrite && <div className="border-admin-border-divider mt-6 grid gap-3 border-t pt-5">
+                  <label className="text-admin-ink text-sm font-medium" htmlFor="setting-reason-spades_welcome_enabled">Reason for change</label>
+                  <textarea id="setting-reason-spades_welcome_enabled" aria-label="Welcome Spades reward enabled reason for change" value={reasons['spades_welcome_enabled'] ?? ''} onChange={(event) => setReasons((current) => ({ ...current, 'spades_welcome_enabled': event.target.value }))} rows={2} required disabled={loading || !!savingKeys['spades_welcome_enabled'] || settings['spades_welcome_enabled'] === undefined} className="border-admin-border-input bg-admin-canvas text-admin-ink rounded-admin-input focus-visible:outline-admin-accent min-w-0 border px-3 py-2" />
+                  <button type="submit" disabled={loading || !!savingKeys['spades_welcome_enabled'] || settings['spades_welcome_enabled'] === persisted['spades_welcome_enabled'] || !reasons['spades_welcome_enabled']?.trim()} className="bg-admin-accent border-admin-accent-border text-admin-button-ink rounded-admin-input w-full border px-5 py-2.5 font-bold disabled:opacity-50 sm:w-fit">{savingKeys['spades_welcome_enabled'] ? 'Saving...' : 'Save Welcome Spades reward'}</button>
+                </div>}
+                <SettingsFeedback error={errors['spades_welcome_enabled']} status={statuses['spades_welcome_enabled']} />
+              </AdminPanel>
+            </form>
             {numericControls.filter((control) => control.key === 'spades_welcome_amount').map((control) => (
               <form key={control.key} aria-label={control.title} onSubmit={(event) => void saveNumber(event, control.key)}>
                 <AdminPanel>
@@ -445,8 +475,7 @@ export function SettingsPage() {
                   </label>
                   {canWrite && <label className="text-admin-ink mt-4 grid gap-2 text-sm">Reason for change<textarea value={reasons[control.key] ?? ''} onChange={(event) => setReasons((current) => ({ ...current, [control.key]: event.target.value }))} required className="border-admin-border-input bg-admin-canvas text-admin-ink rounded-admin-input border px-3 py-2" /></label>}
                   {canWrite && <button type="submit" disabled={loading || savingKeys[control.key] || integers[control.key] === persistedIntegers[control.key] || !reasons[control.key]?.trim() || integers[control.key] < control.min || integers[control.key] > control.max} className="bg-admin-accent text-admin-button-ink mt-4 rounded-admin-input px-5 py-2.5 font-bold disabled:opacity-50">Save {control.title}</button>}
-                  {errors[control.key] && <Notice variant="error">{errors[control.key]}</Notice>}
-                  {statuses[control.key] && <p role="status">{statuses[control.key]}</p>}
+                  <SettingsFeedback error={errors[control.key]} status={statuses[control.key]} />
                 </AdminPanel>
               </form>
             ))}
@@ -467,8 +496,7 @@ export function SettingsPage() {
                     <textarea value={reasons[control.key] ?? ''} onChange={(event) => setReasons((current) => ({ ...current, [control.key]: event.target.value }))} required className="border-admin-border-input bg-admin-canvas text-admin-ink rounded-admin-input border px-3 py-2" />
                   </label>}
                   {canWrite && <button type="submit" disabled={loading || savingKeys[control.key] || integers[control.key] === persistedIntegers[control.key] || !reasons[control.key]?.trim() || integers[control.key] < control.min || integers[control.key] > control.max || (control.key === 'default_turn_timer_seconds' && ![30, 60, 90, 120].includes(integers[control.key]))} className="bg-admin-accent text-admin-button-ink mt-4 rounded-admin-input px-5 py-2.5 font-bold disabled:opacity-50">Save {control.title}</button>}
-                  {errors[control.key] && <Notice variant="error">{errors[control.key]}</Notice>}
-                  {statuses[control.key] && <p role="status">{statuses[control.key]}</p>}
+                  <SettingsFeedback error={errors[control.key]} status={statuses[control.key]} />
                 </AdminPanel>
               </form>
             ))}
@@ -488,8 +516,7 @@ export function SettingsPage() {
                   </label>
                   {canWrite && <label className="text-admin-ink mt-4 grid gap-2 text-sm">Reason for change<textarea value={reasons[control.key] ?? ''} onChange={(event) => setReasons((current) => ({ ...current, [control.key]: event.target.value }))} required className="border-admin-border-input bg-admin-canvas text-admin-ink rounded-admin-input border px-3 py-2" /></label>}
                   {canWrite && <button type="submit" disabled={loading || savingKeys[control.key] || integers[control.key] === persistedIntegers[control.key] || !reasons[control.key]?.trim() || integers[control.key] < control.min || integers[control.key] > control.max} className="bg-admin-accent text-admin-button-ink mt-4 rounded-admin-input px-5 py-2.5 font-bold disabled:opacity-50">Save {control.title}</button>}
-                  {errors[control.key] && <Notice variant="error">{errors[control.key]}</Notice>}
-                  {statuses[control.key] && <p role="status">{statuses[control.key]}</p>}
+                  <SettingsFeedback error={errors[control.key]} status={statuses[control.key]} />
                 </AdminPanel>
               </form>
             ))}
@@ -509,7 +536,7 @@ export function SettingsPage() {
             </label>
             {canWrite && <label className="text-admin-ink mt-4 grid gap-2 text-sm">Reason for change<textarea value={reasons[key] ?? ''} onChange={(event) => setReasons((current) => ({ ...current, [key]: event.target.value }))} required className="border-admin-border-input bg-admin-canvas text-admin-ink rounded-admin-input border px-3 py-2" /></label>}
             {canWrite && <button type="submit" disabled={savingKeys[key] || strings[key] === undefined || strings[key] === persistedStrings[key] || !reasons[key]?.trim()} className="bg-admin-accent text-admin-button-ink mt-4 rounded-admin-input px-5 py-2.5 font-bold disabled:opacity-50">Save {title}</button>}
-            {errors[key] && <Notice variant="error">{errors[key]}</Notice>}{statuses[key] && <p role="status">{statuses[key]}</p>}
+            <SettingsFeedback error={errors[key]} status={statuses[key]} />
           </AdminPanel></form>)}</div>
         </section>}
         {controlGroups.map((group, groupIndex) => ((groupIndex === 0 && tab === 'access') || (groupIndex === 1 && tab === 'matchmaking') || (groupIndex === 2 && tab === 'experience') || (groupIndex === 2 && tab === 'announcements')) && (
@@ -735,14 +762,7 @@ export function SettingsPage() {
                           </button>
                         </div>
                       ) : null}
-                      {errors[control.key] ? (
-                        <Notice variant="error">{errors[control.key]}</Notice>
-                      ) : null}
-                      {statuses[control.key] ? (
-                        <p role="status" className="text-admin-accent mt-4">
-                          {statuses[control.key]}
-                        </p>
-                      ) : null}
+                      <SettingsFeedback error={errors[control.key]} status={statuses[control.key]} />
                     </AdminPanel>
                   </form>
                 )

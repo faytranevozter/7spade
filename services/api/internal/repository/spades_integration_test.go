@@ -146,7 +146,7 @@ func TestSpadesDuplicateAndZeroGrantUnderConcurrency(t *testing.T) {
 		t.Fatalf("balance %d, ledger %d", balance, transactionCount)
 	}
 	history, total, err := WalletHistory(db, id, 1, 20)
-	if err != nil || total != 1 || len(history) != 1 || history[0].Amount != "50" {
+	if err != nil || total != 1 || len(history) != 1 || history[0].Amount != 50 {
 		t.Fatalf("visible history: %+v, total %d, error %v", history, total, err)
 	}
 }
@@ -189,6 +189,7 @@ func TestSpadesRollbackOnLedgerFailure(t *testing.T) {
 
 func TestWelcomeAmountEditsDoNotReCreditAlreadyGrantedAccounts(t *testing.T) {
 	db := openSkinRuleIntegrationDB(t)
+	configureSpades(t, db, "spades_welcome_enabled", `true`)
 	configureSpades(t, db, "spades_welcome_amount", `25`)
 	newUser := spadesTestUser(t, db, time.Now())
 	if credited, balance, err := ClaimWelcomeSpades(db, newUser); err != nil || credited != 25 || balance != 25 {
@@ -200,8 +201,29 @@ func TestWelcomeAmountEditsDoNotReCreditAlreadyGrantedAccounts(t *testing.T) {
 	}
 }
 
+func TestDisabledWelcomeSkipsGrantAndPreservesEligibility(t *testing.T) {
+	db := openSkinRuleIntegrationDB(t)
+	configureSpades(t, db, "spades_welcome_amount", `25`)
+	id := spadesTestUser(t, db, time.Now())
+	if credited, _, err := ClaimWelcomeSpades(db, id); err != nil || credited != 0 {
+		t.Fatalf("while disabled: credited %d, %v", credited, err)
+	}
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM wallet_transactions WHERE user_id = $1 AND operation_key = 'welcome'`, id).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatalf("disabled welcome recorded %d ledger rows, want 0", count)
+	}
+	configureSpades(t, db, "spades_welcome_enabled", `true`)
+	if credited, balance, err := ClaimWelcomeSpades(db, id); err != nil || credited != 25 || balance != 25 {
+		t.Fatalf("after enable: credited %d balance %d, %v", credited, balance, err)
+	}
+}
+
 func TestZeroWelcomeAmountStillRecordsClaimSoALaterIncreaseDoesNotBackfill(t *testing.T) {
 	db := openSkinRuleIntegrationDB(t)
+	configureSpades(t, db, "spades_welcome_enabled", `true`)
 	configureSpades(t, db, "spades_welcome_amount", `0`)
 	id := spadesTestUser(t, db, time.Now())
 	if credited, _, err := ClaimWelcomeSpades(db, id); err != nil || credited != 0 {
