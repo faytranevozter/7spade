@@ -1083,7 +1083,7 @@ Returns an enabled event, its status (`upcoming`, `active`, or `ended`), server 
 }
 ```
 
-`hero_asset_key`, `accent_color`, and `next_claim_at` are omitted when unavailable. Returns `404` when the event does not exist or is disabled.
+`hero_asset_key`, `accent_color`, and `next_claim_at` are omitted when unavailable. Returns `404` when the event does not exist or is disabled. Enabled skin rewards appear on the event page before and during the event. After it ends, only rewards the caller owns are returned. Check-ins still open at the scheduled start.
 
 ### `POST /events/{slug}/check-ins` *(authenticated, registered only)*
 

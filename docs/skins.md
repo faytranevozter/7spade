@@ -17,6 +17,10 @@ This guide covers three workflows:
 
 The embedded seed uploader currently uses SVG. The admin publishing workflow
 accepts PNG, JPEG, WebP, and SVG and records the content type on each revision.
+New and replacement uploads through Admin must match the ratios above. In
+particular, a profile background must be **20:7** (for example, **1200 × 420**),
+the same ratio as its Cosmetics preview. The new upload requirement does not
+change previously published revisions.
 
 Keep important artwork inside the center safe area. Runtime backgrounds use cover-style placement and may lose edges when their destination differs slightly from the source ratio. Avatar frames should have a transparent center and transparent outer corners. Display pictures should keep important artwork within a circle.
 
