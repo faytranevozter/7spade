@@ -35,7 +35,9 @@ const event = {
   description: 'Play daily.',
   starts_at: '2026-09-10T00:00:00Z',
   ends_at: '2026-09-17T00:00:00Z',
-  reward_config: { daily_login: { enabled: true, xp_per_claim: 125, spades_per_claim: 10 } },
+  reward_config: {
+    daily_login: { enabled: true, xp_per_claim: 125, spades_per_claim: 10 },
+  },
   state: 'draft' as const,
   revision: 1,
   version: 1,
@@ -88,20 +90,50 @@ test('saves event Spades with the event and has no separate toggle', async () =>
   vi.mocked(updateEvent).mockResolvedValue(event)
   render(
     <MemoryRouter initialEntries={['/events/e1/edit']}>
-      <Routes><Route path="/events/:id/edit" element={<EventCreatePage />} /></Routes>
+      <Routes>
+        <Route path="/events/:id/edit" element={<EventCreatePage />} />
+      </Routes>
     </MemoryRouter>,
   )
-   await waitFor(() => expect(screen.getByLabelText('Spades per daily claim')).toHaveValue(10))
-  expect(screen.getByRole('spinbutton', { name: 'XP per daily claim' })).toBeInTheDocument()
-  expect(screen.queryByRole('checkbox', { name: 'Event check-in Spades enabled' })).not.toBeInTheDocument()
-  fireEvent.change(screen.getByLabelText('Spades per daily claim'), { target: { value: '40' } })
-  fireEvent.change(screen.getByLabelText('XP per daily claim'), { target: { value: '150' } })
-  fireEvent.click(screen.getByRole('checkbox', {name:/Enable daily login rewards/i}))
-  fireEvent.click(screen.getByRole('checkbox', {name:/Enable daily login rewards/i}))
-  fireEvent.change(screen.getByLabelText('Change reason'), { target: { value: 'Campaign reward' } })
+  await waitFor(() =>
+    expect(screen.getByLabelText('Spades per daily claim')).toHaveValue(10),
+  )
+  expect(
+    screen.getByRole('spinbutton', { name: 'XP per daily claim' }),
+  ).toBeInTheDocument()
+  expect(
+    screen.queryByRole('checkbox', { name: 'Event check-in Spades enabled' }),
+  ).not.toBeInTheDocument()
+  fireEvent.change(screen.getByLabelText('Spades per daily claim'), {
+    target: { value: '40' },
+  })
+  fireEvent.change(screen.getByLabelText('XP per daily claim'), {
+    target: { value: '150' },
+  })
+  fireEvent.click(
+    screen.getByRole('checkbox', { name: /Enable daily login rewards/i }),
+  )
+  fireEvent.click(
+    screen.getByRole('checkbox', { name: /Enable daily login rewards/i }),
+  )
+  fireEvent.change(screen.getByLabelText('Change reason'), {
+    target: { value: 'Campaign reward' },
+  })
   fireEvent.click(screen.getByRole('button', { name: 'Save new revision' }))
-  await waitFor(() => expect(updateEvent).toHaveBeenCalledWith('token', 'e1', expect.objectContaining({reward_config:expect.objectContaining({daily_login:expect.objectContaining({spades_per_claim:40})})})))
-  expect(vi.mocked(updateEvent).mock.calls[0][2]).not.toHaveProperty('spades_per_claim')
+  await waitFor(() =>
+    expect(updateEvent).toHaveBeenCalledWith(
+      'token',
+      'e1',
+      expect.objectContaining({
+        reward_config: expect.objectContaining({
+          daily_login: expect.objectContaining({ spades_per_claim: 40 }),
+        }),
+      }),
+    ),
+  )
+  expect(vi.mocked(updateEvent).mock.calls[0][2]).not.toHaveProperty(
+    'spades_per_claim',
+  )
 })
 test('previews and schedules an event with a reason', async () => {
   vi.mocked(transitionEvent).mockResolvedValue({
@@ -121,9 +153,15 @@ test('previews and schedules an event with a reason', async () => {
   ).toBeInTheDocument()
   expect(screen.getByText('Play daily.')).toBeInTheDocument()
   expect(screen.getByText('125 XP')).toBeInTheDocument()
-  expect(screen.queryByRole('link', { name: 'Edit reward settings' })).not.toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Edit draft configuration' })).toHaveAttribute('href', '/events/e1/edit')
-  expect(screen.getByLabelText('Spades per claim')).toHaveTextContent('10Spades')
+  expect(
+    screen.queryByRole('link', { name: 'Edit reward settings' }),
+  ).not.toBeInTheDocument()
+  expect(
+    screen.getByRole('link', { name: 'Edit draft configuration' }),
+  ).toHaveAttribute('href', '/events/e1/edit')
+  expect(screen.getByLabelText('Spades per claim')).toHaveTextContent(
+    '10Spades',
+  )
   expect(screen.getByText('Harvest Frame')).toBeInTheDocument()
   expect(screen.getByText(/Check in 3 days/)).toBeInTheDocument()
   fireEvent.change(screen.getByLabelText('Change reason'), {
@@ -259,7 +297,9 @@ test('keeps create times local until submitting valid nonempty values', async ()
 
   const startsAt = screen.getByLabelText('Starts at')
   expect(screen.getByLabelText('Spades per daily claim')).toHaveValue(0)
-  fireEvent.change(screen.getByLabelText('Spades per daily claim'), {target:{value:'35'}})
+  fireEvent.change(screen.getByLabelText('Spades per daily claim'), {
+    target: { value: '35' },
+  })
   fireEvent.change(startsAt, { target: { value: '2026-03-08T01:30' } })
   fireEvent.change(screen.getByLabelText('Ends at'), {
     target: { value: '2026-03-08T03:30' },
@@ -273,7 +313,9 @@ test('keeps create times local until submitting valid nonempty values', async ()
   await waitFor(() => expect(createEvent).toHaveBeenCalled())
   expect(vi.mocked(createEvent).mock.calls[0][1]).toMatchObject({
     starts_at: '2026-03-08T06:30:00.000Z',
-    reward_config: {daily_login:expect.objectContaining({spades_per_claim:35})},
+    reward_config: {
+      daily_login: expect.objectContaining({ spades_per_claim: 35 }),
+    },
     ends_at: '2026-03-08T07:30:00.000Z',
   })
 })
