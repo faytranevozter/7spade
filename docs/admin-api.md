@@ -85,6 +85,11 @@ email delivery is not configured; the inviter must share the displayed link.
 | Audit | `/audit-events`, `/audit-events/export` | `audit.read` or `audit.export` |
 | Settings | `GET /settings`, `PUT /settings/{key}`; legacy `GET /settings/daily-login`, `PUT /settings/daily-login` | `settings.read` for GET; `settings.write` for PUT |
 
+`POST /skins/{id}/assets` validates the image dimensions against the skin type:
+**20:7** for profile backgrounds, **6:7** for player card backgrounds, and
+**1:1** for avatar frames and display pictures. An image with the wrong aspect
+ratio returns `400`. See [Adding Skins](skins.md#existing-skin-types) for example sizes.
+
 `GET /settings` returns typed setting objects such as
 `{ "key": "room_creation", "type": "boolean", "value": true, "updated_at":
 "2026-09-20T12:00:00Z" }`. Supported

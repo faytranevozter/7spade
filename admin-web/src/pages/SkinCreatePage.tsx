@@ -228,7 +228,7 @@ export function SkinCreatePage() {
             <small className="text-admin-muted-subtle text-admin-meta">
               PNG, JPEG, WebP, or SVG. Required ratio:{' '}
               {draft.skin_type === 'profile_background'
-                ? '10:7'
+                ? '20:7'
                 : draft.skin_type === 'player_card_background'
                   ? '6:7'
                   : '1:1'}

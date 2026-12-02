@@ -105,7 +105,7 @@ var skinAssetContentTypes = map[string]string{
 func skinAssetAspectRatio(skinType string) (int, int) {
 	switch skinType {
 	case "profile_background":
-		return 10, 7
+		return 20, 7
 	case "player_card_background":
 		return 6, 7
 	case "avatar_frame", "display_picture":
