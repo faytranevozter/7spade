@@ -3,12 +3,14 @@ import {
   act,
   cleanup,
   fireEvent,
-  render,
+  render as testingRender,
   screen,
   waitFor,
   within,
 } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
+import type { ReactNode } from 'react'
+import { HashRouter } from 'react-router'
 import {
   getApplicationSettings,
   updateApplicationSetting,
@@ -23,12 +25,80 @@ vi.mock('../api/settings', () => ({
 
 afterEach(() => {
   cleanup()
+  window.history.replaceState(null, '', '/#/settings')
   vi.resetAllMocks()
 })
 
 function openSettingsTab(label: string) {
   fireEvent.click(screen.getByRole('button', { name: label }))
 }
+
+function render(ui: ReactNode) {
+  return testingRender(<HashRouter>{ui}</HashRouter>)
+}
+
+test('settings persists the selected tab in the URL after remounting', async () => {
+  window.history.replaceState(null, '', '/#/settings?other=kept')
+  const view = renderSettings()
+  openSettingsTab('Spades')
+  expect(window.location.hash).toBe('#/settings?other=kept&tab=spades')
+  view.unmount()
+  renderSettings()
+  expect(screen.getByRole('button', { name: 'Spades' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+  await screen.findByRole('heading', { name: 'Spades rewards' })
+})
+
+test('unknown URL settings tab falls back to Access', async () => {
+  window.history.replaceState(null, '', '/#/settings?tab=unknown')
+  renderSettings()
+  expect(screen.getByRole('button', { name: 'Access' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+  await screen.findByRole('heading', { name: 'Account access' })
+})
+
+test('welcome reward saves with compact consistent feedback', async () => {
+  vi.mocked(getApplicationSettings).mockResolvedValue([
+    { key: 'spades_welcome_enabled', type: 'boolean', value: false },
+    { key: 'spades_welcome_amount', type: 'integer', value: 25 },
+  ])
+  vi.mocked(updateApplicationSetting).mockResolvedValue({
+    key: 'spades_welcome_enabled',
+    type: 'boolean',
+    value: true,
+  })
+  renderSettingsWithDailyLogin()
+  openSettingsTab('Spades')
+  const form = screen.getByRole('form', {
+    name: 'Welcome Spades reward enabled',
+  })
+  const toggle = await within(form).findByRole('checkbox')
+  await waitFor(() => expect(toggle).toBeEnabled())
+  fireEvent.click(toggle)
+  fireEvent.change(within(form).getByRole('textbox'), {
+    target: { value: 'Enable welcome rewards' },
+  })
+  fireEvent.click(
+    within(form).getByRole('button', { name: 'Save Welcome Spades reward' }),
+  )
+  const feedback = await within(form).findByRole('status')
+  expect(feedback).toHaveTextContent('Welcome Spades reward enabled')
+  expect(feedback).toHaveClass(
+    'border-admin-success-border',
+    'rounded-admin-input',
+  )
+  expect(updateApplicationSetting).toHaveBeenCalledWith(
+    'token',
+    'spades_welcome_enabled',
+    true,
+    'Enable welcome rewards',
+  )
+  expect(screen.queryByText(/there is no cutoff date/)).not.toBeInTheDocument()
+})
 
 test('administrator disables room creation with an audit reason', async () => {
   vi.mocked(getApplicationSettings).mockResolvedValue([
@@ -131,17 +201,29 @@ test('groups and displays all application controls', async () => {
     </AuthContext.Provider>,
   )
 
-  expect(screen.getByRole('heading', { name: 'Account access' })).toBeInTheDocument()
+  expect(
+    screen.getByRole('heading', { name: 'Account access' }),
+  ).toBeInTheDocument()
   for (const control of ['New registrations', 'Guest access'])
-    expect(await screen.findByRole('form', { name: control })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('form', { name: control }),
+    ).toBeInTheDocument()
   openSettingsTab('Matchmaking')
-  expect(screen.getByRole('heading', { name: 'Rooms and games' })).toBeInTheDocument()
+  expect(
+    screen.getByRole('heading', { name: 'Rooms and games' }),
+  ).toBeInTheDocument()
   for (const control of ['Room creation', 'Quick Play', 'New game starts'])
-    expect(await screen.findByRole('form', { name: control })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('form', { name: control }),
+    ).toBeInTheDocument()
   openSettingsTab('Experience')
-  expect(screen.getByRole('heading', { name: 'Player experience' })).toBeInTheDocument()
+  expect(
+    screen.getByRole('heading', { name: 'Player experience' }),
+  ).toBeInTheDocument()
   for (const control of ['Spectator access', 'Emotes', 'Daily login'])
-    expect(await screen.findByRole('form', { name: control })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('form', { name: control }),
+    ).toBeInTheDocument()
 })
 
 test('administrator updates daily login XP settings', async () => {
@@ -231,14 +313,38 @@ test('admin can disable one OAuth provider with an audit reason', async () => {
     { key: 'oauth_github_enabled', type: 'boolean', value: true },
     { key: 'oauth_telegram_enabled', type: 'boolean', value: true },
   ])
-  vi.mocked(updateApplicationSetting).mockResolvedValue({ key: 'oauth_google_enabled', type: 'boolean', value: false })
+  vi.mocked(updateApplicationSetting).mockResolvedValue({
+    key: 'oauth_google_enabled',
+    type: 'boolean',
+    value: false,
+  })
   renderSettingsWithDailyLogin()
   const google = await screen.findByRole('form', { name: 'Google sign-in' })
-  fireEvent.click(within(google).getByRole('checkbox', { name: 'Google sign-in enabled' }))
-  fireEvent.change(within(google).getByRole('textbox', { name: 'Google sign-in reason for change' }), { target: { value: 'Provider outage' } })
-  fireEvent.click(within(google).getByRole('button', { name: 'Save Google sign-in' }))
-  await waitFor(() => expect(updateApplicationSetting).toHaveBeenCalledWith('token', 'oauth_google_enabled', false, 'Provider outage'))
-  expect(within(screen.getByRole('form', { name: 'GitHub sign-in' })).getByRole('checkbox')).toBeChecked()
+  fireEvent.click(
+    within(google).getByRole('checkbox', { name: 'Google sign-in enabled' }),
+  )
+  fireEvent.change(
+    within(google).getByRole('textbox', {
+      name: 'Google sign-in reason for change',
+    }),
+    { target: { value: 'Provider outage' } },
+  )
+  fireEvent.click(
+    within(google).getByRole('button', { name: 'Save Google sign-in' }),
+  )
+  await waitFor(() =>
+    expect(updateApplicationSetting).toHaveBeenCalledWith(
+      'token',
+      'oauth_google_enabled',
+      false,
+      'Provider outage',
+    ),
+  )
+  expect(
+    within(screen.getByRole('form', { name: 'GitHub sign-in' })).getByRole(
+      'checkbox',
+    ),
+  ).toBeChecked()
 })
 
 function renderSettings(canWrite = true) {
@@ -359,19 +465,44 @@ test('experience section exposes separate player and spectator emote cooldowns',
     { key: 'player_emote_cooldown_ms', type: 'integer', value: 1000 },
     { key: 'spectator_emote_cooldown_ms', type: 'integer', value: 2000 },
   ])
-  vi.mocked(updateApplicationSetting).mockResolvedValue({ key: 'player_emote_cooldown_ms', type: 'integer', value: 1500 })
+  vi.mocked(updateApplicationSetting).mockResolvedValue({
+    key: 'player_emote_cooldown_ms',
+    type: 'integer',
+    value: 1500,
+  })
   renderSettingsWithDailyLogin()
   openSettingsTab('Experience')
-  const player = within(screen.getByRole('form', { name: 'Player emote cooldown (ms)' }))
-  const spectator = within(screen.getByRole('form', { name: 'Spectator emote cooldown (ms)' }))
+  const player = within(
+    screen.getByRole('form', { name: 'Player emote cooldown (ms)' }),
+  )
+  const spectator = within(
+    screen.getByRole('form', { name: 'Spectator emote cooldown (ms)' }),
+  )
   await waitFor(() => expect(player.getByRole('spinbutton')).toHaveValue(1000))
-  expect(player.getByRole('spinbutton', { name: 'Cooldown (ms)' })).toBeInTheDocument()
-  expect(spectator.getByRole('spinbutton', { name: 'Cooldown (ms)' })).toBeInTheDocument()
+  expect(
+    player.getByRole('spinbutton', { name: 'Cooldown (ms)' }),
+  ).toBeInTheDocument()
+  expect(
+    spectator.getByRole('spinbutton', { name: 'Cooldown (ms)' }),
+  ).toBeInTheDocument()
   expect(spectator.getByRole('spinbutton')).toHaveValue(2000)
-  fireEvent.change(player.getByRole('spinbutton'), { target: { value: '1500' } })
-  fireEvent.change(player.getByRole('textbox'), { target: { value: 'Reduce emote spam' } })
-  fireEvent.click(player.getByRole('button', { name: 'Save Player emote cooldown (ms)' }))
-  await waitFor(() => expect(updateApplicationSetting).toHaveBeenCalledWith('token', 'player_emote_cooldown_ms', 1500, 'Reduce emote spam'))
+  fireEvent.change(player.getByRole('spinbutton'), {
+    target: { value: '1500' },
+  })
+  fireEvent.change(player.getByRole('textbox'), {
+    target: { value: 'Reduce emote spam' },
+  })
+  fireEvent.click(
+    player.getByRole('button', { name: 'Save Player emote cooldown (ms)' }),
+  )
+  await waitFor(() =>
+    expect(updateApplicationSetting).toHaveBeenCalledWith(
+      'token',
+      'player_emote_cooldown_ms',
+      1500,
+      'Reduce emote spam',
+    ),
+  )
   expect(spectator.getByRole('spinbutton')).toHaveValue(2000)
 })
 
@@ -382,8 +513,51 @@ test('announcements section separates visibility from announcement details', asy
   ])
   renderSettingsWithDailyLogin()
   openSettingsTab('Announcements')
-  expect(screen.getByRole('region', { name: 'Announcement details' })).toBeInTheDocument()
+  expect(
+    screen.getByRole('region', { name: 'Announcement details' }),
+  ).toBeInTheDocument()
   const visibility = screen.getByRole('region', { name: 'Visibility' })
-  expect(within(visibility).getByRole('form', { name: 'Maintenance announcement' })).toBeInTheDocument()
-  expect(screen.queryByRole('heading', { name: 'Player experience' })).not.toBeInTheDocument()
+  expect(
+    within(visibility).getByRole('form', { name: 'Maintenance announcement' }),
+  ).toBeInTheDocument()
+  expect(
+    screen.queryByRole('heading', { name: 'Player experience' }),
+  ).not.toBeInTheDocument()
+})
+
+test('Spades settings fold into Daily login and keep Welcome on its own panel', async () => {
+  vi.mocked(getApplicationSettings).mockResolvedValue([
+    { key: 'daily_login', type: 'boolean', value: true },
+    { key: 'daily_login_xp_base', type: 'integer', value: 10 },
+    { key: 'daily_login_xp_step', type: 'integer', value: 5 },
+    { key: 'daily_login_xp_max', type: 'integer', value: 50 },
+    { key: 'daily_login_spades_base', type: 'integer', value: 20 },
+    { key: 'daily_login_spades_step', type: 'integer', value: 10 },
+    { key: 'daily_login_spades_max', type: 'integer', value: 100 },
+    { key: 'spades_welcome_amount', type: 'integer', value: 25 },
+  ])
+  renderSettingsWithDailyLogin()
+  openSettingsTab('Experience')
+  const daily = await screen.findByRole('form', { name: 'Daily login' })
+  expect(within(daily).getByLabelText('Base XP')).toHaveValue(10)
+  expect(within(daily).getByLabelText('Base Spades')).toHaveValue(20)
+  expect(within(daily).getByLabelText('Spades per streak day')).toHaveValue(10)
+  expect(within(daily).getByLabelText('Maximum Spades')).toHaveValue(100)
+
+  openSettingsTab('Spades')
+  const section = screen.getByRole('region', { name: 'Spades configuration' })
+  expect(
+    within(section).queryByRole('checkbox', { name: 'Spades earning enabled' }),
+  ).not.toBeInTheDocument()
+  const welcome = within(section).getByRole('form', {
+    name: 'Welcome Spades reward',
+  })
+  expect(within(welcome).getByLabelText('Spades amount')).toHaveValue(25)
+  expect(within(welcome).queryByRole('checkbox')).not.toBeInTheDocument()
+  expect(
+    within(section).queryByRole('textbox', { name: /JSON/i }),
+  ).not.toBeInTheDocument()
+  expect(
+    within(section).queryByRole('form', { name: 'Event Spades rewards' }),
+  ).not.toBeInTheDocument()
 })

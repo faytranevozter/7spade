@@ -96,6 +96,8 @@ ratio returns `400`. See [Adding Skins](skins.md#existing-skin-types) for exampl
 types are `boolean`, `integer`, `float`, `string`, and `options`; options values
 are JSON arrays or objects. Accepted keys are `daily_login`,
 `daily_login_xp_base`, `daily_login_xp_step`, `daily_login_xp_max`,
+`daily_login_spades_base`, `daily_login_spades_step`, `daily_login_spades_max`,
+`spades_welcome_enabled`, `spades_welcome_amount`,
 `new_registrations`, `guest_access`,
 `room_creation`, `quick_play`, `new_game_starts`, `spectator_access`, and
 `emotes`. Unknown update keys return `404`.
@@ -104,8 +106,11 @@ are JSON arrays or objects. Accepted keys are `daily_login`,
 `{ "value": false, "reason": "Maintenance window" }`. A value must match the
 setting's persisted type; the endpoint cannot change a setting's type. Daily
 Login XP values are independent integer settings and must be positive, while
-`daily_login_xp_max` must be at least `daily_login_xp_base`. Changes apply to the
-next claim without restarting the API.
+`daily_login_xp_max` must be at least `daily_login_xp_base`. The Spades settings
+`daily_login_spades_base`, `daily_login_spades_step`, and `daily_login_spades_max`
+accept integers from 0 to 1,000,000,000 inclusive; max must be at least base.
+The Daily Login claim grants zero Spades if base or step is zero. Changes apply
+to the next claim without restarting the API.
 
 Game XP settings `game_xp_participation` and `game_xp_winner_bonus` accept 0–1000.
 `game_xp_bot_games_enabled` controls whether registered players in games with

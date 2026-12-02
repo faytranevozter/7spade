@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from "react";
-import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router";
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router";
 import { AuthPage } from "./pages/AuthPage";
 import { OAuthCallbackPage } from "./pages/OAuthCallbackPage";
 import { RegisterPage } from "./pages/RegisterPage";
@@ -34,6 +34,7 @@ import { type MotionSpeed } from "./game/motion";
 import { shouldAutoPromptTutorial, writeTutorialStatus } from "./game/tutorial";
 import { deleteLogout } from "./api/auth";
 import { getFriends } from "./api/friends";
+import { formatSpades, getWallet, WALLET_CHANGED_EVENT } from "./api/wallet";
 import { decodeJwtClaims } from "./auth/claims";
 import { usePublicSettings } from "./hooks/usePublicSettings";
 
@@ -125,6 +126,38 @@ function useIncomingFriendRequests(token: string | null, isAuthenticated: boolea
   return enabled ? count : 0;
 }
 
+// useSpadesBalance keeps the header chip in sync with the user's Spades
+// balance. It re-reads on focus and whenever a flow that credits Spades
+// dispatches WALLET_CHANGED_EVENT (e.g. claiming the daily login).
+function useSpadesBalance(token: string | null, isAuthenticated: boolean): number | null {
+  const [balance, setBalance] = useState<number | null>(null);
+  const enabled = isAuthenticated && !decodeJwtClaims(token).isGuest;
+
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    const load = () => {
+      getWallet(token)
+        .then((wallet) => {
+          if (!cancelled) setBalance(wallet.balance);
+        })
+        .catch(() => {
+          // Non-fatal; the chip just keeps its previous value.
+        });
+    };
+    load();
+    window.addEventListener("focus", load);
+    window.addEventListener(WALLET_CHANGED_EVENT, load);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("focus", load);
+      window.removeEventListener(WALLET_CHANGED_EVENT, load);
+    };
+  }, [token, enabled]);
+
+  return enabled ? balance : null;
+}
+
 function AppShell() {
   const publicSettings = usePublicSettings();
   const { pathname } = useLocation();
@@ -135,6 +168,7 @@ function AppShell() {
   const pip = usePiPContext();
   const isGameRoute = pathname.startsWith("/game/");
   const incomingRequests = useIncomingFriendRequests(token, isAuthenticated);
+  const spadesBalance = useSpadesBalance(token, isAuthenticated);
   // Full-bleed auth card pages — no app chrome so they match Auth/Register.
   const hideHeader =
     pathname === "/" ||
@@ -287,6 +321,17 @@ function AppShell() {
                     <NavLink to="/leaderboard" className={navClass}>Leaderboard</NavLink>
                     <NavLink to="/me" className={navClass}>Profile</NavLink>
                   </nav>
+                  {spadesBalance !== null ? (
+                    <Link
+                      to="/me?tab=spades"
+                      title="Spades balance — view history"
+                      aria-label={`Spades balance ${formatSpades(spadesBalance)}`}
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-spade-pill border border-spade-gold/30 bg-spade-gold/10 px-3 py-1.5 font-mono text-xs font-medium text-spade-gold-light transition hover:border-spade-gold/55 hover:bg-spade-gold/15 sm:min-h-10 sm:px-4 sm:py-2 sm:text-sm"
+                    >
+                      <span aria-hidden="true">♠</span>
+                      {formatSpades(spadesBalance)}
+                    </Link>
+                  ) : null}
                   <div className="flex items-center gap-2 rounded-spade-pill border border-spade-cream/10 bg-[#06110b]/55 p-1">
                     <button
                       type="button"
@@ -392,6 +437,17 @@ function AppShell() {
                 <NavLink to="/leaderboard" className={mobileNavClass} onClick={closeMenu}>Leaderboard</NavLink>
                 <NavLink to="/me" className={mobileNavClass} onClick={closeMenu}>Profile</NavLink>
               </nav>
+
+              {spadesBalance !== null ? (
+                <Link
+                  to="/me?tab=spades"
+                  onClick={closeMenu}
+                  className="flex min-h-11 items-center justify-between rounded-spade-lg border border-spade-gold/30 bg-spade-gold/10 px-4 py-2.5 text-sm font-medium text-spade-gold-light"
+                >
+                  <span>Spades</span>
+                  <span className="font-mono">♠ {formatSpades(spadesBalance)}</span>
+                </Link>
+              ) : null}
 
               <div className="grid grid-cols-2 gap-2 border-t border-spade-cream/10 pt-3">
                 <button

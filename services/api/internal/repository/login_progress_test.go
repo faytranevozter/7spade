@@ -14,7 +14,17 @@ func dailyLoginSettingRows(enabled bool, base, step, max int) *sqlmock.Rows {
 		AddRow(SettingDailyLogin, []byte(fmt.Sprint(enabled))).
 		AddRow(SettingDailyLoginXPBase, []byte(fmt.Sprint(base))).
 		AddRow(SettingDailyLoginXPStep, []byte(fmt.Sprint(step))).
-		AddRow(SettingDailyLoginXPMax, []byte(fmt.Sprint(max)))
+		AddRow(SettingDailyLoginXPMax, []byte(fmt.Sprint(max))).
+		AddRow(SettingDailyLoginSpadesBase, []byte(`0`)).
+		AddRow(SettingDailyLoginSpadesStep, []byte(`0`)).
+		AddRow(SettingDailyLoginSpadesMax, []byte(`0`))
+}
+
+func expectWalletCredit(mock sqlmock.Sqlmock, userID uuid.UUID, day string) {
+	mock.ExpectExec("INSERT INTO user_wallets").WithArgs(userID).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery("SELECT balance FROM user_wallets").WithArgs(userID).WillReturnRows(sqlmock.NewRows([]string{"balance"}).AddRow(0))
+	mock.ExpectQuery("SELECT amount FROM wallet_transactions").WithArgs(userID, "daily_login:"+day).WillReturnRows(sqlmock.NewRows([]string{"amount"}))
+	mock.ExpectExec("INSERT INTO wallet_transactions").WithArgs(sqlmock.AnyArg(), userID, int64(0), int64(0), "daily_login", day, "daily_login:"+day).WillReturnResult(sqlmock.NewResult(0, 1))
 }
 
 func TestDailyLoginXPIncreasesAndCaps(t *testing.T) {
@@ -40,12 +50,13 @@ func TestGetLoginProgressUsesConfiguredTimezoneBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mock.ExpectQuery("SELECT.*feature_settings").WithArgs(SettingDailyLogin, SettingDailyLoginXPBase, SettingDailyLoginXPStep, SettingDailyLoginXPMax).WillReturnRows(sqlmock.NewRows([]string{"enabled", "xp_base", "xp_step", "xp_max"}).AddRow(true, 10, 5, 50))
+	mock.ExpectQuery("SELECT.*feature_settings").WithArgs(SettingDailyLogin, SettingDailyLoginXPBase, SettingDailyLoginXPStep, SettingDailyLoginXPMax, SettingDailyLoginSpadesBase, SettingDailyLoginSpadesStep, SettingDailyLoginSpadesMax).WillReturnRows(sqlmock.NewRows([]string{"enabled", "xp_base", "xp_step", "xp_max", "spades_base", "spades_step", "spades_max"}).AddRow(true, 10, 5, 50, 0, 0, 0))
 	mock.ExpectQuery("SELECT current_streak, best_streak, last_login_date").WithArgs(userID).
 		WillReturnRows(sqlmock.NewRows([]string{"current_streak", "best_streak", "last_login_date"}).
 			AddRow(4, 4, time.Date(2026, 8, 24, 16, 30, 0, 0, time.UTC)))
 	mock.ExpectQuery("SELECT COALESCE").WithArgs(userID).WillReturnRows(sqlmock.NewRows([]string{"xp"}).AddRow(100))
 	mock.ExpectQuery("SELECT EXISTS").WithArgs(userID, 4).WillReturnRows(sqlmock.NewRows([]string{"exists", "next"}).AddRow(false, nil))
+	mock.ExpectQuery("SELECT COALESCE").WithArgs(userID).WillReturnRows(sqlmock.NewRows([]string{"balance"}).AddRow(0))
 
 	result, err := GetLoginProgress(db, userID, time.Date(2026, 8, 24, 17, 30, 0, 0, time.UTC), DailyLoginConfig{XPBase: 10, XPStep: 5, XPMax: 50, Timezone: jakarta})
 	if err != nil {
@@ -63,13 +74,14 @@ func TestGetLoginProgressReportsExpiredStreakAsZero(t *testing.T) {
 	}
 	defer db.Close()
 	userID := uuid.New()
-	mock.ExpectQuery("SELECT.*feature_settings").WithArgs(SettingDailyLogin, SettingDailyLoginXPBase, SettingDailyLoginXPStep, SettingDailyLoginXPMax).WillReturnRows(sqlmock.NewRows([]string{"enabled", "xp_base", "xp_step", "xp_max"}).AddRow(true, 10, 5, 50))
+	mock.ExpectQuery("SELECT.*feature_settings").WithArgs(SettingDailyLogin, SettingDailyLoginXPBase, SettingDailyLoginXPStep, SettingDailyLoginXPMax, SettingDailyLoginSpadesBase, SettingDailyLoginSpadesStep, SettingDailyLoginSpadesMax).WillReturnRows(sqlmock.NewRows([]string{"enabled", "xp_base", "xp_step", "xp_max", "spades_base", "spades_step", "spades_max"}).AddRow(true, 10, 5, 50, 0, 0, 0))
 	mock.ExpectQuery("SELECT current_streak, best_streak, last_login_date").WithArgs(userID).
 		WillReturnRows(sqlmock.NewRows([]string{"current_streak", "best_streak", "last_login_date"}).
 			AddRow(4, 8, time.Date(2026, 8, 20, 0, 0, 0, 0, time.UTC)))
 
 	mock.ExpectQuery("SELECT COALESCE").WithArgs(userID).WillReturnRows(sqlmock.NewRows([]string{"xp"}).AddRow(0))
 	mock.ExpectQuery("SELECT EXISTS").WithArgs(userID, 0).WillReturnRows(sqlmock.NewRows([]string{"exists", "next"}).AddRow(false, nil))
+	mock.ExpectQuery("SELECT COALESCE").WithArgs(userID).WillReturnRows(sqlmock.NewRows([]string{"balance"}).AddRow(0))
 	result, err := GetLoginProgress(db, userID, time.Date(2026, 8, 25, 12, 0, 0, 0, time.UTC), DailyLoginConfig{XPBase: 10, XPStep: 5, XPMax: 50, Timezone: time.UTC})
 	if err != nil {
 		t.Fatal(err)
@@ -91,17 +103,18 @@ func TestClaimDailyLoginUsesProgressTransactionWithoutRefreshToken(t *testing.T)
 	userID := uuid.New()
 	now := time.Date(2026, 8, 25, 12, 0, 0, 0, time.UTC)
 	mock.ExpectBegin()
-	mock.ExpectQuery("SELECT key, value FROM feature_settings").WithArgs(SettingDailyLogin, SettingDailyLoginXPBase, SettingDailyLoginXPStep, SettingDailyLoginXPMax).WillReturnRows(dailyLoginSettingRows(true, 10, 5, 50))
+	mock.ExpectQuery("SELECT key, value FROM feature_settings").WithArgs(SettingDailyLogin, SettingDailyLoginXPBase, SettingDailyLoginXPStep, SettingDailyLoginXPMax, SettingDailyLoginSpadesBase, SettingDailyLoginSpadesStep, SettingDailyLoginSpadesMax).WillReturnRows(dailyLoginSettingRows(true, 10, 5, 50))
 	mock.ExpectExec("INSERT INTO user_login_progress").WithArgs(userID).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery("SELECT current_streak, best_streak, last_login_date").WithArgs(userID).
 		WillReturnRows(sqlmock.NewRows([]string{"current_streak", "best_streak", "last_login_date"}).AddRow(4, 4, time.Date(2026, 8, 24, 0, 0, 0, 0, time.UTC)))
 	mock.ExpectExec("UPDATE user_login_progress").WithArgs(5, 5, "2026-08-25", userID).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec("INSERT INTO user_stats").WithArgs(userID).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery("UPDATE user_stats").WithArgs(30, userID).WillReturnRows(sqlmock.NewRows([]string{"xp"}).AddRow(130))
-	mock.ExpectExec("INSERT INTO daily_login_xp_events").WithArgs(userID, "2026-08-25", 5, int64(100), int64(130), 30).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery("INSERT INTO user_skins").WithArgs(userID, 5).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "skin_type", "name", "description", "asset_key", "display_order", "source"}))
 	mock.ExpectQuery("INSERT INTO user_skins").WithArgs(userID, 2, now).WillReturnRows(sqlmock.NewRows([]string{"id", "skin_type", "name", "description", "asset_key", "display_order", "source"}))
+	expectWalletCredit(mock, userID, "2026-08-25")
+	mock.ExpectExec("INSERT INTO daily_login_reward_events").WithArgs(userID, "2026-08-25", 5, 30, int64(0)).WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery("SELECT EXISTS").WithArgs(userID, 5).WillReturnRows(sqlmock.NewRows([]string{"exists", "next"}).AddRow(false, nil))
 	mock.ExpectCommit()
 
@@ -124,7 +137,7 @@ func TestClaimDailyLoginStopsBeforeMutationWhenFeatureIsDisabled(t *testing.T) {
 	}
 	defer db.Close()
 	mock.ExpectBegin()
-	mock.ExpectQuery("SELECT key, value FROM feature_settings").WithArgs(SettingDailyLogin, SettingDailyLoginXPBase, SettingDailyLoginXPStep, SettingDailyLoginXPMax).WillReturnRows(dailyLoginSettingRows(false, 10, 5, 50))
+	mock.ExpectQuery("SELECT key, value FROM feature_settings").WithArgs(SettingDailyLogin, SettingDailyLoginXPBase, SettingDailyLoginXPStep, SettingDailyLoginXPMax, SettingDailyLoginSpadesBase, SettingDailyLoginSpadesStep, SettingDailyLoginSpadesMax).WillReturnRows(dailyLoginSettingRows(false, 10, 5, 50))
 	mock.ExpectRollback()
 
 	_, err = ClaimDailyLogin(db, uuid.New(), time.Now(), DailyLoginConfig{})
@@ -159,7 +172,7 @@ func TestClaimDailyLoginAdvancesStreakAndReturnsNewGrants(t *testing.T) {
 			defer db.Close()
 			userID := uuid.New()
 			mock.ExpectBegin()
-			mock.ExpectQuery("SELECT key, value FROM feature_settings").WithArgs(SettingDailyLogin, SettingDailyLoginXPBase, SettingDailyLoginXPStep, SettingDailyLoginXPMax).WillReturnRows(dailyLoginSettingRows(true, 10, 5, 50))
+			mock.ExpectQuery("SELECT key, value FROM feature_settings").WithArgs(SettingDailyLogin, SettingDailyLoginXPBase, SettingDailyLoginXPStep, SettingDailyLoginXPMax, SettingDailyLoginSpadesBase, SettingDailyLoginSpadesStep, SettingDailyLoginSpadesMax).WillReturnRows(dailyLoginSettingRows(true, 10, 5, 50))
 			mock.ExpectExec("INSERT INTO user_login_progress").WithArgs(userID).WillReturnResult(sqlmock.NewResult(0, 1))
 			mock.ExpectQuery("SELECT current_streak, best_streak, last_login_date").WithArgs(userID).
 				WillReturnRows(sqlmock.NewRows([]string{"current_streak", "best_streak", "last_login_date"}).AddRow(tc.current, tc.best, tc.lastLogin))
@@ -174,12 +187,18 @@ func TestClaimDailyLoginAdvancesStreakAndReturnsNewGrants(t *testing.T) {
 			} else {
 				xpDelta := DailyLoginXP(tc.wantCurrent, DailyLoginConfig{XPBase: 10, XPStep: 5, XPMax: 50, Timezone: time.UTC})
 				mock.ExpectQuery("UPDATE user_stats").WithArgs(xpDelta, userID).WillReturnRows(sqlmock.NewRows([]string{"xp"}).AddRow(100 + xpDelta))
-				mock.ExpectExec("INSERT INTO daily_login_xp_events").WithArgs(userID, "2026-08-24", tc.wantCurrent, int64(100), int64(100+xpDelta), xpDelta).WillReturnResult(sqlmock.NewResult(0, 1))
 			}
 			mock.ExpectQuery("INSERT INTO user_skins").WithArgs(userID, tc.wantCurrent).
 				WillReturnRows(sqlmock.NewRows([]string{"id", "skin_type", "name", "description", "asset_key", "display_order", "source"}).
 					AddRow("skin-1", SkinTypeAvatarFrame, "Streak", "reward", "streak.svg", 1, "login_streak:1"))
 			mock.ExpectQuery("INSERT INTO user_skins").WithArgs(userID, sqlmock.AnyArg(), sqlmock.AnyArg()).WillReturnRows(sqlmock.NewRows([]string{"id", "skin_type", "name", "description", "asset_key", "display_order", "source"}))
+			if sameDay.Equal(time.Date(2026, 8, 24, 0, 0, 0, 0, time.UTC)) {
+				mock.ExpectQuery("SELECT COALESCE").WithArgs(userID).WillReturnRows(sqlmock.NewRows([]string{"balance"}).AddRow(0))
+			} else {
+				expectWalletCredit(mock, userID, "2026-08-24")
+				xpDelta := DailyLoginXP(tc.wantCurrent, DailyLoginConfig{XPBase: 10, XPStep: 5, XPMax: 50})
+				mock.ExpectExec("INSERT INTO daily_login_reward_events").WithArgs(userID, "2026-08-24", tc.wantCurrent, xpDelta, int64(0)).WillReturnResult(sqlmock.NewResult(0, 1))
+			}
 			mock.ExpectQuery("SELECT EXISTS").WithArgs(userID, tc.wantCurrent).WillReturnRows(sqlmock.NewRows([]string{"exists", "next"}).AddRow(true, nil))
 			mock.ExpectCommit()
 

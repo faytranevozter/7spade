@@ -51,6 +51,7 @@ func NewRouter(cfg *config.Config, db *sql.DB, rdb *cache.RedisClient) *gin.Engi
 	featureSettingHandler := handler.FeatureSettingHandler{DB: db}
 	historyHandler := handler.HistoryHandler{DB: db, DetailRetention: cfg.GameDetailRetention}
 	statsHandler := handler.StatsHandler{DB: db, MinGames: cfg.LeaderboardMinGames, DailyLogin: dailyLogin}
+	walletHandler := handler.WalletHandler{DB: db}
 	skinHandler := handler.SkinHandler{DB: db}
 	eventHandler := handler.EventHandler{DB: db, AppTimezone: appTimezone}
 	oauthHandler := handler.NewOAuthHandler(db, rdb, cfg)
@@ -132,6 +133,8 @@ func NewRouter(cfg *config.Config, db *sql.DB, rdb *cache.RedisClient) *gin.Engi
 	authed.GET("/games/:id/replay", generalUser, historyHandler.Replay)
 	authed.GET("/stats", generalUser, statsHandler.Me)
 	authed.GET("/me/login-streak", generalUser, statsHandler.LoginStreak)
+	authed.GET("/me/wallet", generalUser, walletHandler.Balance)
+	authed.GET("/me/wallet/transactions", generalUser, walletHandler.History)
 	authed.POST("/me/login-streak/claim", generalUser, statsHandler.ClaimLoginStreak)
 	authed.POST("/events/:slug/check-ins", generalUser, eventHandler.ClaimCheckIn)
 	authed.GET("/skins", generalUser, skinHandler.Catalog)

@@ -269,6 +269,12 @@ func (h AuthHandler) Refresh(c *gin.Context) {
 		JSONError(c, http.StatusForbidden, "Account is suspended")
 		return
 	}
+	welcomeCredited, _, err := repository.ClaimWelcomeSpades(h.DB, user.ID)
+	if err != nil {
+		log.Printf("refresh: grant welcome reward: %v", err)
+		JSONError(c, http.StatusInternalServerError, "Failed to apply welcome reward; please retry")
+		return
+	}
 
 	newRefreshToken, err := auth.GenerateRefreshToken()
 	if err != nil {
@@ -294,7 +300,7 @@ func (h AuthHandler) Refresh(c *gin.Context) {
 		JSONError(c, http.StatusInternalServerError, "Internal server error")
 		return
 	}
-	resp := gin.H{"jwt": jwtToken}
+	resp := gin.H{"jwt": jwtToken, "welcome_credited": welcomeCredited}
 	if fromBody {
 		resp["refresh_token"] = newRefreshToken
 	}
@@ -471,6 +477,12 @@ func (h AuthHandler) issueAuth(c *gin.Context, user *repository.User, status int
 		JSONError(c, http.StatusForbidden, "Account is suspended")
 		return
 	}
+	welcomeCredited, _, err := repository.ClaimWelcomeSpades(h.DB, user.ID)
+	if err != nil {
+		log.Printf("auth: grant welcome reward: %v", err)
+		JSONError(c, http.StatusInternalServerError, "Failed to apply welcome reward; please retry")
+		return
+	}
 	avatarURL, err := repository.GetUserAvatar(h.DB, user.ID)
 	if err != nil {
 		log.Printf("auth: get user avatar: %v", err)
@@ -494,7 +506,7 @@ func (h AuthHandler) issueAuth(c *gin.Context, user *repository.User, status int
 		return
 	}
 	SetRefreshCookie(c, refreshToken)
-	c.JSON(status, gin.H{"jwt": jwtToken})
+	c.JSON(status, gin.H{"jwt": jwtToken, "welcome_credited": welcomeCredited})
 }
 
 // derefString returns the pointed-to string, or "" when nil.

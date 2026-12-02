@@ -50,6 +50,12 @@ describe('DailyLoginCard', () => {
     expect((screen.getByRole('button', { name: 'Claimed today' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
+  it('shows the formatted Spades reward preview', () => {
+    render(<DailyLoginCard progress={{ ...progress, spades_available: 1000 }} loading={false} claiming={false} error={null} onClaim={vi.fn()} onRetry={vi.fn()} />)
+
+    expect(screen.getByText('Next claim: ♠ 1,000 + XP')).not.toBeNull()
+  })
+
   it('shows a rolling week for streaks longer than seven days', () => {
     render(<DailyLoginCard progress={{ ...progress, current_streak: 10, best_streak: 10, claimed_today: true }} loading={false} claiming={false} error={null} onClaim={vi.fn()} onRetry={vi.fn()} />)
 

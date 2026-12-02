@@ -6,6 +6,7 @@ export type EventRewardConfig = Record<string, unknown> & {
   daily_login?: {
     enabled: boolean
     xp_per_claim: number
+    spades_per_claim?: number
   }
 }
 export type AdminEvent = {

@@ -24,7 +24,9 @@ type StatsHandler struct {
 // Leaderboard is public: a ranked, paginated list of qualifying players.
 func (h StatsHandler) Leaderboard(c *gin.Context) {
 	minGames := h.minGames(c)
-	if minGames < 0 { return }
+	if minGames < 0 {
+		return
+	}
 	page := positiveQueryInt(c, "page", 1)
 	perPage := positiveQueryInt(c, "per_page", 10)
 	if perPage > 50 {
@@ -52,7 +54,9 @@ func (h StatsHandler) Leaderboard(c *gin.Context) {
 }
 
 func (h StatsHandler) minGames(c *gin.Context) int {
-	if h.DB == nil { return h.MinGames }
+	if h.DB == nil {
+		return h.MinGames
+	}
 	var value int
 	if err := repository.ApplicationSetting(h.DB, "leaderboard_min_games", &value); err != nil {
 		return h.MinGames
@@ -155,6 +159,9 @@ func loginStreakResponse(result repository.DailyLoginResult) gin.H {
 		"next_reward_day":         result.NextRewardDay,
 		"new_skin_grants":         result.SkinGrants,
 		"app_timezone":            result.AppTimezone,
+		"spades_available":        result.SpadesAvailable,
+		"spades_credited":         result.SpadesCredited,
+		"spades_balance":          result.SpadesBalance,
 	}
 }
 
@@ -174,7 +181,9 @@ func registeredUserID(c *gin.Context) (uuid.UUID, bool) {
 
 func (h StatsHandler) Me(c *gin.Context) {
 	minGames := h.minGames(c)
-	if minGames < 0 { return }
+	if minGames < 0 {
+		return
+	}
 	claims, ok := middleware.ClaimsFromContext(c)
 	if !ok {
 		JSONError(c, http.StatusUnauthorized, "Authentication required")
@@ -220,7 +229,9 @@ func (h StatsHandler) Me(c *gin.Context) {
 // user does not exist or has never played a recorded game.
 func (h StatsHandler) User(c *gin.Context) {
 	minGames := h.minGames(c)
-	if minGames < 0 { return }
+	if minGames < 0 {
+		return
+	}
 	userID, err := uuid.Parse(c.Param("id"))
 	if err != nil {
 		JSONError(c, http.StatusBadRequest, "Invalid user ID")

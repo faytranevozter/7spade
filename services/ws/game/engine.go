@@ -25,13 +25,13 @@ const (
 )
 
 type GameConfig struct {
-	PlayerCount  int            `json:"player_count"`
-	DeckCount    int            `json:"deck_count"`
-	ScoringMode  ScoringMode    `json:"scoring_mode"`
-	CustomScores map[Rank]int   `json:"custom_scores,omitempty"`
-	TeamMode     TeamMode       `json:"team_mode"`
-	Teams        [][]int        `json:"teams,omitempty"`
-	StartingSuit Suit           `json:"starting_suit"`
+	PlayerCount  int          `json:"player_count"`
+	DeckCount    int          `json:"deck_count"`
+	ScoringMode  ScoringMode  `json:"scoring_mode"`
+	CustomScores map[Rank]int `json:"custom_scores,omitempty"`
+	TeamMode     TeamMode     `json:"team_mode"`
+	Teams        [][]int      `json:"teams,omitempty"`
+	StartingSuit Suit         `json:"starting_suit"`
 }
 
 func DefaultConfig() GameConfig {

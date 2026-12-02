@@ -28,6 +28,7 @@ export type EventDetail = {
     daily_login: {
       enabled: boolean
       xp_per_claim: number
+      spades_per_claim?: number
     }
   }
   check_in: {
@@ -53,6 +54,8 @@ export type EventClaimResult = {
   newly_claimed: boolean
   check_in: EventDetail['check_in']
   xp_delta: number
+  spades_credited?: number
+  spades_balance?: number
   xp_after: number
   level: number
   skin_grants: Array<SkinDto & { source: string }>

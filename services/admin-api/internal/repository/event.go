@@ -14,11 +14,49 @@ const eventColumns = `id::text,slug,name,summary,description,starts_at,ends_at,h
 
 type eventScanner interface{ Scan(...any) error }
 
+// Spades is event-owned configuration, stored beside XP and included in snapshots.
+func setEventSpades(event *model.Event, amount int64) error {
+	if amount < 0 || amount > 1_000_000_000 {
+		return errors.New("invalid event Spades amount")
+	}
+	var config map[string]json.RawMessage
+	if err := json.Unmarshal(event.RewardConfig, &config); err != nil {
+		return err
+	}
+	if config == nil {
+		config = map[string]json.RawMessage{}
+	}
+	var daily map[string]json.RawMessage
+	if raw := config["daily_login"]; len(raw) > 0 {
+		if err := json.Unmarshal(raw, &daily); err != nil {
+			return err
+		}
+	}
+	if daily == nil {
+		daily = map[string]json.RawMessage{}
+	}
+	daily["spades_per_claim"], _ = json.Marshal(amount)
+	config["daily_login"], _ = json.Marshal(daily)
+	var err error
+	event.RewardConfig, err = json.Marshal(config)
+	event.SpadesPerClaim = &amount
+	return err
+}
+
 func scanEvent(row eventScanner) (model.Event, error) {
 	var event model.Event
 	var reward []byte
 	err := row.Scan(&event.ID, &event.Slug, &event.Name, &event.Summary, &event.Description, &event.StartsAt, &event.EndsAt, &event.HeroAssetKey, &event.AccentColor, &reward, &event.State, &event.Revision, &event.Version, &event.PublishedAt, &event.ArchivedAt)
 	event.RewardConfig = reward
+	if err == nil {
+		var config struct {
+			DailyLogin struct {
+				Amount int64 `json:"spades_per_claim"`
+			} `json:"daily_login"`
+		}
+		err = json.Unmarshal(reward, &config)
+		event.SpadesPerClaim = &config.DailyLogin.Amount
+	}
 	return event, err
 }
 func (s *PostgresStore) ListEvents(ctx context.Context) ([]model.Event, error) {
@@ -51,7 +89,14 @@ func (s *PostgresStore) CreateEvent(ctx context.Context, event model.Event, audi
 	}
 	defer tx.Rollback()
 	event.State = model.EventDraft
+	if event.SpadesPerClaim == nil {
+		amount := int64(0)
+		event.SpadesPerClaim = &amount
+	}
 	event.Revision, event.Version = 1, 1
+	if err = setEventSpades(&event, *event.SpadesPerClaim); err != nil {
+		return model.Event{}, err
+	}
 	created, err := scanEvent(tx.QueryRowContext(ctx, `INSERT INTO events(slug,name,summary,description,starts_at,ends_at,hero_asset_key,accent_color,reward_config,enabled,lifecycle_state) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,FALSE,'draft') ON CONFLICT(slug) DO NOTHING RETURNING `+eventColumns, event.Slug, event.Name, event.Summary, event.Description, event.StartsAt, event.EndsAt, event.HeroAssetKey, event.AccentColor, event.RewardConfig))
 	if errors.Is(err, sql.ErrNoRows) {
 		return model.Event{}, ErrConflict
@@ -60,6 +105,7 @@ func (s *PostgresStore) CreateEvent(ctx context.Context, event model.Event, audi
 		return model.Event{}, err
 	}
 	audit.ResourceID = created.ID
+	created.SpadesPerClaim = event.SpadesPerClaim
 	audit.AfterState, _ = json.Marshal(created)
 	if err = appendAudit(ctx, tx, audit); err != nil {
 		return model.Event{}, err
@@ -85,6 +131,12 @@ func (s *PostgresStore) UpdateEvent(ctx context.Context, id string, version int,
 	if current.Version != version {
 		return model.Event{}, ErrConflict
 	}
+	if next.SpadesPerClaim == nil {
+		next.SpadesPerClaim = current.SpadesPerClaim
+	}
+	if err = setEventSpades(&next, *next.SpadesPerClaim); err != nil {
+		return model.Event{}, err
+	}
 	revision, state := current.Revision, current.State
 	publishedAt := current.PublishedAt
 	if current.State == model.EventPublished {
@@ -97,6 +149,7 @@ func (s *PostgresStore) UpdateEvent(ctx context.Context, id string, version int,
 		return model.Event{}, err
 	}
 	audit.BeforeState, _ = json.Marshal(current)
+	updated.SpadesPerClaim = next.SpadesPerClaim
 	audit.AfterState, _ = json.Marshal(updated)
 	if err = appendAudit(ctx, tx, audit); err != nil {
 		return model.Event{}, err

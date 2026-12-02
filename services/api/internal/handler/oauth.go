@@ -239,6 +239,12 @@ func (h OAuthHandler) completeMobileLogin(c *gin.Context, profile repository.OAu
 		JSONError(c, http.StatusForbidden, "Account is suspended")
 		return
 	}
+	welcomeCredited, _, err := repository.ClaimWelcomeSpades(h.DB, user.ID)
+	if err != nil {
+		log.Printf("mobile oauth welcome: %v", err)
+		JSONError(c, http.StatusInternalServerError, "Failed to apply welcome reward; please retry")
+		return
+	}
 	appJWT, err := auth.GenerateUserToken(user.ID.String(), user.DisplayName, profile.AvatarURL, h.JWTSecret)
 	if err != nil {
 		JSONError(c, http.StatusInternalServerError, "internal error")
@@ -253,7 +259,7 @@ func (h OAuthHandler) completeMobileLogin(c *gin.Context, profile repository.OAu
 		JSONError(c, http.StatusInternalServerError, "internal error")
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"access_token": appJWT, "refresh_token": refreshToken})
+	c.JSON(http.StatusOK, gin.H{"access_token": appJWT, "refresh_token": refreshToken, "welcome_credited": welcomeCredited})
 }
 
 func (h OAuthHandler) URL(c *gin.Context) {
@@ -382,6 +388,12 @@ func (h OAuthHandler) Callback(c *gin.Context) {
 		JSONError(c, http.StatusForbidden, "Account is suspended")
 		return
 	}
+	welcomeCredited, _, err := repository.ClaimWelcomeSpades(h.DB, user.ID)
+	if err != nil {
+		log.Printf("oauth welcome: %v", err)
+		JSONError(c, http.StatusInternalServerError, "Failed to apply welcome reward; please retry")
+		return
+	}
 	appJWT, err := auth.GenerateUserToken(user.ID.String(), user.DisplayName, profile.AvatarURL, h.JWTSecret)
 	if err != nil {
 		log.Printf("oauth callback %s: jwt: %v", providerName, err)
@@ -403,7 +415,7 @@ func (h OAuthHandler) Callback(c *gin.Context) {
 	// Native clients (which sent a deep-link redirect_uri) have no cookie jar, so
 	// also return the refresh token in the body. Web clients ignore this field
 	// and use the HttpOnly cookie instead.
-	resp := gin.H{"access_token": appJWT}
+	resp := gin.H{"access_token": appJWT, "welcome_credited": welcomeCredited}
 	if redirectURI != "" {
 		resp["refresh_token"] = refreshToken
 	}

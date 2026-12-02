@@ -42,6 +42,7 @@ type Config struct {
 	RefreshTTL       time.Duration
 	MFAEncryptionKey string
 	Environment      string
+	AppTimezone      string
 }
 
 type (

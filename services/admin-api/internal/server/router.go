@@ -43,6 +43,7 @@ func buildRouter(cfg *config.Config, store handler.Store, signer handler.Storage
 		JWTSecret:        cfg.JWTSecret,
 		MFAEncryptionKey: cfg.MFAEncryptionKey,
 		Environment:      cfg.Environment,
+		AppTimezone:      cfg.AppTimezone,
 		SecureCookies:    cfg.SecureCookies,
 	}, store, handler.Dependencies{LiveRooms: handler.NewWSAdminClient(cfg.WSAdminURL, cfg.WSAdminSecret), Storage: signer})
 

@@ -269,6 +269,10 @@ paths:
                 properties:
                   access_token:
                     type: string
+                  welcome_credited:
+                    type: integer
+                    format: int64
+                    description: Spades newly credited at authentication; zero on retries.
                   refresh_token:
                     type: string
                     description: Only present for native clients
@@ -451,7 +455,7 @@ paths:
   /skins:
     get:
       summary: Get the active skin catalog
-      description: Returns enabled skins and their ordered, machine-readable unlock alternatives. Event-only skins are present only while their event is active.
+      description: Returns enabled skins and their ordered, machine-readable unlock alternatives. Event-only skins are present for published/enabled upcoming, active, and ended events. Earning remains restricted to the active event window.
       tags: [Skins]
       security:
         - bearerAuth: []
@@ -1071,6 +1075,69 @@ paths:
         "401":
           description: Registered account required
 
+  /me/wallet:
+    get:
+      summary: Get own Spades balance
+      tags: [Rewards]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Current balance
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [currency, balance]
+                properties:
+                  currency:
+                    type: string
+                    enum: [spades]
+                  balance:
+                    type: string
+                    pattern: '^[0-9]+$'
+        "401":
+          description: Registered account required
+
+  /me/wallet/transactions:
+    get:
+      summary: Get own paginated Spades transactions
+      description: Returns balance-changing transactions only. Zero-amount reward-processing records are excluded from the list and pagination total.
+      tags: [Rewards]
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+        - in: query
+          name: per_page
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+      responses:
+        "200":
+          description: Wallet transaction history
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [transactions, total, page]
+                properties:
+                  transactions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WalletTransaction'
+                  total:
+                    type: integer
+                  page:
+                    type: integer
+        "401":
+          description: Registered account required
+
   /me/login-streak/claim:
     post:
       summary: Claim today's daily login reward
@@ -1551,12 +1618,17 @@ components:
       properties:
         access_token: { type: string }
         refresh_token: { type: string }
+        welcome_credited: { type: integer, format: int64, description: Spades newly credited on this authentication. }
 
     JwtResponse:
       type: object
       properties:
         jwt:
           type: string
+        welcome_credited:
+          type: integer
+          format: int64
+          description: Spades newly credited on registration, login, or refresh; zero on retries.
 
     MeResponse:
       type: object
@@ -2434,6 +2506,38 @@ components:
         app_timezone:
           type: string
           description: UTC or the current numeric UTC offset used to determine the calendar day.
+        spades_available:
+          type: integer
+          format: int64
+          description: Preview of Spades available on the next claim, not newly credited.
+        spades_credited:
+          type: integer
+          format: int64
+          description: Amount newly credited by this request; zero on duplicate claims.
+        spades_balance:
+          type: integer
+          format: int64
+
+    WalletTransaction:
+      type: object
+      required: [id, amount, balance_after, reason, source, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        amount:
+          type: integer
+          format: int64
+        balance_after:
+          type: integer
+          format: int64
+        reason:
+          type: string
+        source:
+          type: string
+        created_at:
+          type: string
+          format: date-time
 
     Event:
       type: object
@@ -2481,6 +2585,10 @@ components:
           type: integer
           minimum: 1
           maximum: 1000000
+        spades_per_claim:
+          type: integer
+          format: int64
+          description: Spades preview awarded by the same event check-in claim as XP.
 
     EventSummary:
       type: object
@@ -2575,6 +2683,14 @@ components:
       type: object
       required: [newly_claimed, check_in, xp_delta, xp_after, level, skin_grants]
       properties:
+        spades_credited:
+          type: integer
+          format: int64
+          description: Spades newly credited; zero for duplicate claims.
+        spades_balance:
+          type: integer
+          format: int64
+          description: Current Spades wallet balance.
         newly_claimed:
           type: boolean
         check_in:

@@ -10,7 +10,7 @@ import (
 
 func (s *PostgresStore) GetFeatureSetting(ctx context.Context, key string) (model.FeatureSetting, error) {
 	var setting model.FeatureSetting
-	err := s.db.QueryRowContext(ctx, `SELECT key, type, value, updated_at FROM feature_settings WHERE key = $1`, key).Scan(&setting.Key, &setting.Type, &setting.Value, &setting.UpdatedAt)
+	err := s.db.QueryRowContext(ctx, `SELECT key, type, value, updated_at, COALESCE(options, 'null'::jsonb) FROM feature_settings WHERE key = $1`, key).Scan(&setting.Key, &setting.Type, &setting.Value, &setting.UpdatedAt, &setting.Options)
 	if err != nil {
 		return model.FeatureSetting{}, fmt.Errorf("get feature setting: %w", err)
 	}
@@ -18,7 +18,7 @@ func (s *PostgresStore) GetFeatureSetting(ctx context.Context, key string) (mode
 }
 
 func (s *PostgresStore) ListFeatureSettings(ctx context.Context) ([]model.FeatureSetting, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT key, type, value, updated_at FROM feature_settings ORDER BY key`)
+	rows, err := s.db.QueryContext(ctx, `SELECT key, type, value, updated_at, COALESCE(options, 'null'::jsonb) FROM feature_settings ORDER BY key`)
 	if err != nil {
 		return nil, fmt.Errorf("list feature settings: %w", err)
 	}
@@ -26,7 +26,7 @@ func (s *PostgresStore) ListFeatureSettings(ctx context.Context) ([]model.Featur
 	settings := make([]model.FeatureSetting, 0)
 	for rows.Next() {
 		var setting model.FeatureSetting
-		if err := rows.Scan(&setting.Key, &setting.Type, &setting.Value, &setting.UpdatedAt); err != nil {
+		if err := rows.Scan(&setting.Key, &setting.Type, &setting.Value, &setting.UpdatedAt, &setting.Options); err != nil {
 			return nil, fmt.Errorf("scan feature setting: %w", err)
 		}
 		settings = append(settings, setting)
@@ -47,6 +47,19 @@ func (s *PostgresStore) UpdateFeatureSetting(ctx context.Context, key string, va
 	before := model.FeatureSetting{Key: key}
 	if err := tx.QueryRowContext(ctx, `SELECT type, value, updated_at FROM feature_settings WHERE key = $1 FOR UPDATE`, key).Scan(&before.Type, &before.Value, &before.UpdatedAt); err != nil {
 		return model.FeatureSetting{}, fmt.Errorf("lock feature setting: %w", err)
+	}
+	if before.Type == "options" {
+		var selected any
+		if err := json.Unmarshal(value, &selected); err != nil {
+			return model.FeatureSetting{}, err
+		}
+		var allowed bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM feature_settings s, jsonb_array_elements(s.options) choice WHERE s.key = $1 AND choice->'value' = $2::jsonb)`, key, string(value)).Scan(&allowed); err != nil {
+			return model.FeatureSetting{}, err
+		}
+		if !allowed {
+			return model.FeatureSetting{}, fmt.Errorf("setting option not allowed")
+		}
 	}
 	after := before
 	after.Value = value

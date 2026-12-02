@@ -1,5 +1,12 @@
 import type { SkinUnlockConditionDto, SkinUnlockRuleDto } from '../api/skins'
 
+export function skinEventAvailability(rule: SkinUnlockRuleDto, now = Date.now()): string | null {
+  if (!rule.event) return null
+  if (now < Date.parse(rule.event.starts_at)) return 'Upcoming — available when the event starts.'
+  if (now >= Date.parse(rule.event.ends_at)) return 'Ended — this event has ended.'
+  return 'Active — available during the event.'
+}
+
 export function formatSkinUnlockRules(rules: SkinUnlockRuleDto[] | undefined): string | null {
   const descriptions = (rules ?? []).map(formatUnlockRule).filter((value): value is string => Boolean(value))
   return descriptions.length > 0 ? descriptions.join(' or ') : null

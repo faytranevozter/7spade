@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../api/client'
 import { claimEventCheckIn, getEvent, type EventDetail } from '../api/events'
+import { formatSpades, notifyWalletChanged } from '../api/wallet'
 import { Button } from '../components/Button'
 import { SceneShell } from '../components/SceneShell'
-import { formatSkinUnlockRules } from '../components/skinUnlockRequirements'
+import { formatSkinUnlockRules, skinEventAvailability } from '../components/skinUnlockRequirements'
 import { useSkinAsset } from '../hooks/useSkinAsset'
 import { useAuth } from '../hooks/useAuth'
 import { decodeJwtClaims } from '../auth/claims'
@@ -81,6 +82,7 @@ export function EventPage() {
   }, [])
 
   const claim = async () => {
+    if (claiming || detail?.check_in.claimed_today) return
     setClaiming(true)
     setError(null)
     setClaimNotice(null)
@@ -90,7 +92,8 @@ export function EventPage() {
         const skinText = result.skin_grants.length
           ? ` Unlocked ${result.skin_grants.map((skin) => skin.name).join(', ')}.`
           : ''
-        setClaimNotice(`Claimed ${result.xp_delta} XP. You are now level ${result.level}.${skinText}`)
+        setClaimNotice(`Claimed ${result.xp_delta} XP + ${formatSpades(result.spades_credited)} Spades. You are now level ${result.level}.${skinText}`)
+        notifyWalletChanged()
       } else {
         setClaimNotice('Today’s event reward was already claimed.')
       }
@@ -127,7 +130,7 @@ export function EventPage() {
               <p className="mt-2 font-mono text-[11px] uppercase tracking-wider text-spade-gray-3">Resets at 00:00 {formatAppTimezone(event.app_timezone)}</p>
             </div>
             {event.status === 'active' ? (
-              isRegistered ? <Button disabled={claiming || detail.check_in.claimed_today} onClick={claim}>{detail.check_in.claimed_today ? 'Checked in today' : claiming ? 'Claiming...' : `Claim today · +${event.daily_login.xp_per_claim} XP`}</Button>
+              isRegistered ? <Button disabled={claiming || detail.check_in.claimed_today} onClick={claim}>{detail.check_in.claimed_today ? 'Checked in today' : claiming ? 'Claiming...' : `Claim today · +${event.daily_login.xp_per_claim} XP + ${formatSpades(event.daily_login.spades_per_claim)} Spades`}</Button>
                 : <Link className="rounded-spade-md bg-spade-gold px-5 py-3 text-center font-medium text-spade-bg" to="/auth">Sign in to check in</Link>
             ) : <p className="font-mono text-xs uppercase tracking-wider text-spade-gray-3">Check-ins {event.status === 'upcoming' ? 'open when the event starts' : 'are closed'}</p>}
           </section>
@@ -175,8 +178,12 @@ function RewardCard({ reward, popoverOpen, onPopoverOpenChange }: {
   const hasProgress = progress !== undefined && target !== undefined
   const percent = hasProgress && target > 0 ? Math.min(100, Math.round((progress / target) * 100)) : 0
   const remaining = hasProgress ? Math.max(0, target - progress) : null
+  const eventRule = reward.skin.unlock_rules?.find((rule) => rule.event)
+  const availability = eventRule ? skinEventAvailability(eventRule) : null
   const status = reward.owned
     ? 'Unlocked and owned'
+    : availability && !availability.startsWith('Active')
+      ? availability
     : reward.requirement.completed
       ? 'Requirement completed'
       : remaining === null
@@ -194,6 +201,7 @@ function RewardCard({ reward, popoverOpen, onPopoverOpenChange }: {
     </div>
     <h4 className="text-sm font-medium text-spade-cream">{reward.skin.name}</h4>
     <p className="mt-1 min-h-10 text-xs text-spade-gray-3">{reward.skin.description}</p>
+    {!reward.owned && availability ? <p className="mt-2 text-xs text-spade-gray-2">{availability}</p> : null}
     {reward.owned ? (
       <Button className="mt-3 w-full" variant="secondary" disabled>Owned</Button>
     ) : (

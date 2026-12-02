@@ -30,7 +30,7 @@ The Cosmetics picker displays only the source image. It uses `object-contain`, s
 
 Authenticated clients load the active catalog from `GET /skins`. The response keeps the `{ "skins": [...] }` envelope and returns `unlock_rules` as ordered, typed domain data rather than pre-rendered English text. Rules are alternatives (OR); conditions within a `game_condition` rule are cumulative (AND). Event-bound rules include the event slug, name, start, and end timestamps.
 
-The API includes only enabled, `catalog_visible` skins. A skin backed exclusively by event rules appears only while at least one associated event is enabled and active. PostgreSQL time is authoritative for that window. Skins are ordered by `skin_type`, `display_order`, and ID; rules by name; and challenge conditions by creation time and ID.
+The API includes only enabled, `catalog_visible` skins. A skin backed exclusively by event rules appears whenever at least one associated event is published/enabled, including upcoming and ended events. Draft, unpublished scheduled, and archived events do not expose their exclusive skins. Discovery does not allow earning outside the active event window. Skins are ordered by `skin_type`, `display_order`, and ID; rules by name; and challenge conditions by creation time and ID.
 
 Ownership is revision-pinned. Catalog responses use the skin's current asset,
 while owned and equipped responses use the revision granted to that user. A

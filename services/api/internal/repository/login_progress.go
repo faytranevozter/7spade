@@ -13,10 +13,13 @@ import (
 var ErrDailyLoginDisabled = errors.New("daily login is disabled")
 
 type DailyLoginConfig struct {
-	XPBase   int
-	XPStep   int
-	XPMax    int
-	Timezone *time.Location
+	XPBase     int
+	XPStep     int
+	XPMax      int
+	SpadesBase int64
+	SpadesStep int64
+	SpadesMax  int64
+	Timezone   *time.Location
 }
 
 type LoginProgress struct {
@@ -37,6 +40,9 @@ type DailyLoginResult struct {
 	NextRewardDay        *int
 	SkinGrants           []SkinGrant
 	AppTimezone          string
+	SpadesAvailable      int64
+	SpadesCredited       int64
+	SpadesBalance        int64
 }
 
 func DailyLoginXP(streakDay int, cfg DailyLoginConfig) int {
@@ -57,8 +63,13 @@ func GetLoginProgress(db *sql.DB, userID uuid.UUID, now time.Time, cfg DailyLogi
 			(SELECT (value #>> '{}')::boolean FROM feature_settings WHERE key = $1 AND type = 'boolean'),
 			(SELECT (value #>> '{}')::integer FROM feature_settings WHERE key = $2 AND type = 'integer'),
 			(SELECT (value #>> '{}')::integer FROM feature_settings WHERE key = $3 AND type = 'integer'),
-			(SELECT (value #>> '{}')::integer FROM feature_settings WHERE key = $4 AND type = 'integer')
-	`, SettingDailyLogin, SettingDailyLoginXPBase, SettingDailyLoginXPStep, SettingDailyLoginXPMax).Scan(&result.Enabled, &cfg.XPBase, &cfg.XPStep, &cfg.XPMax); err != nil {
+			(SELECT (value #>> '{}')::integer FROM feature_settings WHERE key = $4 AND type = 'integer'),
+			(SELECT (value #>> '{}')::bigint FROM feature_settings WHERE key = $5 AND type = 'integer'),
+			(SELECT (value #>> '{}')::bigint FROM feature_settings WHERE key = $6 AND type = 'integer'),
+			(SELECT (value #>> '{}')::bigint FROM feature_settings WHERE key = $7 AND type = 'integer')
+	`, SettingDailyLogin, SettingDailyLoginXPBase, SettingDailyLoginXPStep, SettingDailyLoginXPMax,
+		SettingDailyLoginSpadesBase, SettingDailyLoginSpadesStep, SettingDailyLoginSpadesMax).Scan(
+		&result.Enabled, &cfg.XPBase, &cfg.XPStep, &cfg.XPMax, &cfg.SpadesBase, &cfg.SpadesStep, &cfg.SpadesMax); err != nil {
 		return DailyLoginResult{}, fmt.Errorf("get daily login setting: %w", err)
 	}
 	if !result.Enabled {
@@ -92,6 +103,13 @@ func GetLoginProgress(db *sql.DB, userID uuid.UUID, now time.Time, cfg DailyLogi
 	if err := fillLoginRewardMetadata(db, userID, result.Progress.CurrentStreak, &result); err != nil {
 		return DailyLoginResult{}, err
 	}
+	if !result.Progress.ClaimedToday {
+		result.SpadesAvailable = DailyLoginSpades(result.Progress.CurrentStreak+1, cfg.SpadesBase, cfg.SpadesStep, cfg.SpadesMax)
+	}
+	result.SpadesBalance, err = WalletBalance(db, userID)
+	if err != nil {
+		return DailyLoginResult{}, err
+	}
 	return result, nil
 }
 
@@ -113,7 +131,9 @@ func ClaimDailyLogin(db *sql.DB, userID uuid.UUID, now time.Time, cfg DailyLogin
 }
 
 func claimDailyLogin(tx *sql.Tx, userID uuid.UUID, now time.Time, cfg DailyLoginConfig) (DailyLoginResult, error) {
-	rows, err := tx.Query(`SELECT key, value FROM feature_settings WHERE key IN ($1, $2, $3, $4) FOR SHARE`, SettingDailyLogin, SettingDailyLoginXPBase, SettingDailyLoginXPStep, SettingDailyLoginXPMax)
+	rows, err := tx.Query(`SELECT key, value FROM feature_settings WHERE key IN ($1, $2, $3, $4, $5, $6, $7) FOR SHARE`,
+		SettingDailyLogin, SettingDailyLoginXPBase, SettingDailyLoginXPStep, SettingDailyLoginXPMax,
+		SettingDailyLoginSpadesBase, SettingDailyLoginSpadesStep, SettingDailyLoginSpadesMax)
 	if err != nil {
 		return DailyLoginResult{}, fmt.Errorf("get daily login setting: %w", err)
 	}
@@ -136,6 +156,12 @@ func claimDailyLogin(tx *sql.Tx, userID uuid.UUID, now time.Time, cfg DailyLogin
 			err = json.Unmarshal(value, &cfg.XPStep)
 		case SettingDailyLoginXPMax:
 			err = json.Unmarshal(value, &cfg.XPMax)
+		case SettingDailyLoginSpadesBase:
+			err = json.Unmarshal(value, &cfg.SpadesBase)
+		case SettingDailyLoginSpadesStep:
+			err = json.Unmarshal(value, &cfg.SpadesStep)
+		case SettingDailyLoginSpadesMax:
+			err = json.Unmarshal(value, &cfg.SpadesMax)
 		}
 		if err != nil {
 			return DailyLoginResult{}, fmt.Errorf("decode daily login setting %s: %w", key, err)
@@ -144,8 +170,8 @@ func claimDailyLogin(tx *sql.Tx, userID uuid.UUID, now time.Time, cfg DailyLogin
 	if err := rows.Err(); err != nil {
 		return DailyLoginResult{}, fmt.Errorf("iterate daily login settings: %w", err)
 	}
-	if loaded != 4 {
-		return DailyLoginResult{}, fmt.Errorf("get daily login setting: expected 4 values, got %d", loaded)
+	if loaded != 7 {
+		return DailyLoginResult{}, fmt.Errorf("get daily login setting: expected 7 values, got %d", loaded)
 	}
 	if !enabled {
 		return DailyLoginResult{}, ErrDailyLoginDisabled
@@ -192,8 +218,12 @@ func claimDailyLogin(tx *sql.Tx, userID uuid.UUID, now time.Time, cfg DailyLogin
 			return DailyLoginResult{}, fmt.Errorf("update login progression: %w", err)
 		}
 		result.NewlyClaimed = true
+		result.SpadesAvailable = DailyLoginSpades(result.Progress.CurrentStreak, cfg.SpadesBase, cfg.SpadesStep, cfg.SpadesMax)
 	}
-	claimedDate := now.UTC()
+	claimedDate, err := time.Parse("2006-01-02", day)
+	if err != nil {
+		return DailyLoginResult{}, err
+	}
 	result.Progress.LastLoginDate = &claimedDate
 	result.Progress.ClaimedToday = true
 
@@ -204,14 +234,6 @@ func claimDailyLogin(tx *sql.Tx, userID uuid.UUID, now time.Time, cfg DailyLogin
 		result.XPDelta = DailyLoginXP(result.Progress.CurrentStreak, cfg)
 		if err := tx.QueryRow(`UPDATE user_stats SET xp = xp + $1, updated_at = NOW() WHERE user_id = $2 RETURNING xp`, result.XPDelta, userID).Scan(&result.XPAfter); err != nil {
 			return DailyLoginResult{}, fmt.Errorf("award login xp: %w", err)
-		}
-		xpBefore := result.XPAfter - int64(result.XPDelta)
-		if _, err := tx.Exec(`
-			INSERT INTO daily_login_xp_events (user_id, claim_date, streak_day, xp_before, xp_after, xp_delta)
-			VALUES ($1, $2, $3, $4, $5, $6)
-			ON CONFLICT (user_id, claim_date) DO NOTHING
-		`, userID, day, result.Progress.CurrentStreak, xpBefore, result.XPAfter, result.XPDelta); err != nil {
-			return DailyLoginResult{}, fmt.Errorf("record login xp: %w", err)
 		}
 	} else if err := tx.QueryRow(`SELECT xp FROM user_stats WHERE user_id = $1`, userID).Scan(&result.XPAfter); err != nil {
 		return DailyLoginResult{}, fmt.Errorf("read login xp: %w", err)
@@ -227,6 +249,20 @@ func claimDailyLogin(tx *sql.Tx, userID uuid.UUID, now time.Time, cfg DailyLogin
 		return DailyLoginResult{}, err
 	}
 	result.SkinGrants = append(grants, levelGrants...)
+	if result.NewlyClaimed {
+		result.SpadesCredited, result.SpadesBalance, err = CreditSpades(tx, userID, "daily_login:"+day, "daily_login", day, result.SpadesAvailable)
+		if err != nil {
+			return DailyLoginResult{}, fmt.Errorf("award daily spades: %w", err)
+		}
+		if _, err := tx.Exec(`
+			INSERT INTO daily_login_reward_events (user_id, claim_date, streak_day, xp_delta, spades_delta)
+			VALUES ($1, $2, $3, $4, $5)
+		`, userID, day, result.Progress.CurrentStreak, result.XPDelta, result.SpadesCredited); err != nil {
+			return DailyLoginResult{}, fmt.Errorf("record daily login rewards: %w", err)
+		}
+	} else if err := tx.QueryRow(`SELECT COALESCE((SELECT balance FROM user_wallets WHERE user_id = $1), 0)`, userID).Scan(&result.SpadesBalance); err != nil {
+		return DailyLoginResult{}, err
+	}
 	if err := fillLoginRewardMetadata(tx, userID, result.Progress.CurrentStreak, &result); err != nil {
 		return DailyLoginResult{}, err
 	}

@@ -59,6 +59,7 @@ export function OAuthCallbackPage() {
           return
         }
         login(res.jwt)
+        if (res.welcome_credited && res.welcome_credited > 0) sessionStorage.setItem('seven_spade_welcome_credited', String(res.welcome_credited))
         navigate('/lobby', { replace: true })
       })
       .catch((err) => {

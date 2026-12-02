@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { skinUnlockSourceLabel, type CatalogSkinDto, type OwnedSkinDto, type SkinType } from '../api/skins'
 import { useSkinAsset } from '../hooks/useSkinAsset'
 import { Button } from './Button'
-import { formatSkinUnlockRules, skinUnlockRuleLines } from './skinUnlockRequirements'
+import { formatSkinUnlockRules, skinUnlockRuleLines, skinEventAvailability } from './skinUnlockRequirements'
 
 const categories: Array<{ type: SkinType; label: string }> = [
   { type: 'profile_background', label: 'Profile backgrounds' },
@@ -183,6 +183,7 @@ function UnlockDetails({ rules }: { rules: CatalogSkinDto['unlock_rules'] }) {
             <div className="mt-1 rounded-spade-md border border-spade-gold/20 bg-spade-gold/5 px-2.5 py-2">
               <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-spade-gray-3">Event exclusive</p>
               <p className="mt-0.5 font-medium text-spade-gold-light">{rule.event.name}</p>
+              <p className="mt-1 text-spade-gray-2">{skinEventAvailability(rule)}</p>
             </div>
           ) : null}
         </div>

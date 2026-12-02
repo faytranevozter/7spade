@@ -65,7 +65,7 @@ func TestGetEventSkinRewardsIncludesEveryEnabledRuleType(t *testing.T) {
 		AddRow(uuid.NewString(), "avatar_frame", "Streak", "", "c", 3, "login_streak", "Streak", nil, 4, nil, nil, nil, []byte(`[]`), false, false, 1600, 2).
 		AddRow(uuid.NewString(), "avatar_frame", "Achievement", "", "d", 4, "achievement", "Achievement", nil, nil, nil, "first_win", "First Win", []byte(`[]`), false, true, 1600, 2).
 		AddRow(uuid.NewString(), "avatar_frame", "Challenge", "", "e", 5, "game_condition", "Perfect Hand", nil, nil, nil, nil, nil, []byte(`[{"metric":"is_winner","operator":"eq","value":"true"}]`), true, false, 1600, 2)
-	mock.ExpectQuery(`\$3 IN \('upcoming', 'active'\) OR EXISTS`).WithArgs("event-id", userID, "upcoming").WillReturnRows(rows)
+	mock.ExpectQuery(`\$3 IN \('upcoming', 'active', 'ended'\)`).WithArgs("event-id", userID, "upcoming").WillReturnRows(rows)
 	got, err := getEventSkinRewards(db, "event-id", &userID, 2, "upcoming")
 	if err != nil {
 		t.Fatal(err)

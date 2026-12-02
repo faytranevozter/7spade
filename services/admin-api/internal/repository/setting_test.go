@@ -55,3 +55,25 @@ func TestUpdateFeatureSettingRollsBackWhenAuditFails(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestUpdateFeatureSettingOverwritesWithoutVersionCheck(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	store := NewPostgresStore(db, "test")
+	now := time.Now()
+	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT type, value, updated_at FROM feature_settings").WithArgs("spades_welcome_amount").WillReturnRows(sqlmock.NewRows([]string{"type", "value", "updated_at"}).AddRow("integer", []byte(`0`), now))
+	mock.ExpectQuery("UPDATE feature_settings").WithArgs("25", "spades_welcome_amount").WillReturnRows(sqlmock.NewRows([]string{"updated_at"}).AddRow(now.Add(time.Second)))
+	mock.ExpectExec("INSERT INTO admin_audit_events").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
+	setting, err := store.UpdateFeatureSetting(context.Background(), "spades_welcome_amount", json.RawMessage(`25`), model.AuditEvent{})
+	if err != nil || string(setting.Value) != "25" {
+		t.Fatalf("UpdateFeatureSetting = %+v, %v", setting, err)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}

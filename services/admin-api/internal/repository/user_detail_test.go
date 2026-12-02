@@ -25,6 +25,8 @@ func TestGetUserRewardJoinsAndMissingStats(t *testing.T) {
 	mock.ExpectQuery(`SELECT s.id, s.name, s.skin_type, COALESCE\(us.source, 'unlock_rule'\), COALESCE\(us.skin_revision_id::text, ''\), COALESCE\(sr.asset_key, ''\), us.earned_at FROM user_skins us JOIN skins s ON s.id = us.skin_id LEFT JOIN skin_revisions sr ON sr.id = us.skin_revision_id AND sr.skin_id = s.id WHERE us.user_id = \$1 ORDER BY us.earned_at DESC, s.id DESC`).WithArgs("user").WillReturnRows(sqlmock.NewRows([]string{"id", "name", "type", "source", "revision", "asset", "earned"}).AddRow("skin", "Old art", "avatar_frame", "admin_grant", "old-revision", "old.png", now).AddRow("rule", "Rule reward", "display_picture", "unlock_rule", "rule-revision", "rule.png", now).AddRow("missing", "Missing revision", "profile_background", "admin_grant", "missing-revision", "", now)).RowsWillBeClosed()
 	mock.ExpectQuery(`SELECT g.id, g.room_id, g.finished_at, gp.penalty_points, gp.rank .* LIMIT 100`).WithArgs("user").WillReturnRows(sqlmock.NewRows([]string{"id", "room_id", "finished_at", "penalty_points", "rank"}))
 	mock.ExpectQuery(`SELECT r.id, r.status, r.created_at`).WithArgs("user").WillReturnRows(sqlmock.NewRows([]string{"id", "status", "created_at"}))
+	mock.ExpectQuery(`SELECT COALESCE\(\(SELECT balance FROM user_wallets`).WithArgs("user").WillReturnRows(sqlmock.NewRows([]string{"balance"}).AddRow(0))
+	mock.ExpectQuery(`SELECT id, amount, balance_after, reason, source_ref, created_at FROM wallet_transactions`).WithArgs("user").WillReturnRows(sqlmock.NewRows([]string{"id", "amount", "balance", "reason", "source", "created_at"}))
 	detail, err := NewPostgresStore(db, "test").GetUser(context.Background(), "user", false)
 	if err != nil {
 		t.Fatal(err)

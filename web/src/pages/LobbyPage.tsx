@@ -30,9 +30,10 @@ import { skinUnlockSourceLabel } from '../api/skins'
 import type { SkinGrantDto } from '../api/auth'
 import { claimLoginStreak, getLoginStreak, type LoginStreakResponse } from '../api/loginProgress'
 import { DailyLoginCard } from '../components/DailyLoginCard'
-import { DailyLoginXPModal } from '../components/DailyLoginXPModal'
+import { DailyLoginRewardModal } from '../components/DailyLoginRewardModal'
 import { useApplicationControls } from '../hooks/useApplicationControls'
 import { usePublicSettings } from '../hooks/usePublicSettings'
+import { notifyWalletChanged } from '../api/wallet'
 
 const TIMER_OPTIONS: ReadonlyArray<30 | 60 | 90 | 120> = [30, 60, 90, 120]
 const BOT_DIFFICULTY_OPTIONS: ReadonlyArray<BotDifficulty> = ['easy', 'medium', 'hard']
@@ -85,6 +86,7 @@ export function LobbyPage() {
   const [isLoadingLoginStreak, setIsLoadingLoginStreak] = useState(!isGuest)
   const [isClaimingLoginStreak, setIsClaimingLoginStreak] = useState(false)
   const [loginStreakError, setLoginStreakError] = useState<string | null>(null)
+
   const [rooms, setRooms] = useState<RoomDto[]>([])
   const [isLoadingRooms, setIsLoadingRooms] = useState(false)
   const [listError, setListError] = useState<string | null>(null)
@@ -152,6 +154,16 @@ export function LobbyPage() {
     }, TOAST_TTL_MS)
   }, [])
 
+  useEffect(() => {
+    const amount = sessionStorage.getItem('seven_spade_welcome_credited')
+    if (!amount) return
+    sessionStorage.removeItem('seven_spade_welcome_credited')
+    if (Number(amount) > 0) {
+      pushToast({ tone: 'success', title: 'Welcome to Seven Spade', body: `You earned ${amount} Spades.` })
+      notifyWalletChanged()
+    }
+  }, [pushToast])
+
   const loadLoginStreak = useCallback(async () => {
     if (isGuest) return
     const requestID = ++loginStreakRequestRef.current
@@ -192,10 +204,11 @@ export function LobbyPage() {
       if (progress.new_skin_grants.length > 0) {
         setLoginRewards((current) => [...current, ...progress.new_skin_grants])
       }
-      if (progress.newly_claimed && progress.xp_delta > 0) {
+      if (progress.newly_claimed && (progress.xp_delta > 0 || (progress.spades_credited ?? 0) > 0)) {
         setLoginXPReward(progress)
       }
       pushToast({ tone: 'success', title: 'Daily login claimed', body: `Your streak is now ${progress.current_streak} days.` })
+      notifyWalletChanged()
     } catch (err) {
       if (err instanceof ApiError && err.statusCode === 409 && err.message === 'Daily login is disabled') {
 		setLoginStreak((current) => current ? { ...current, enabled: false } : current)
@@ -1054,7 +1067,7 @@ export function LobbyPage() {
         </Modal>
       ) : null}
 
-      {loginStreak?.enabled && loginXPReward ? <DailyLoginXPModal reward={loginXPReward} onClose={() => setLoginXPReward(null)} /> : null}
+      {loginStreak?.enabled && loginXPReward ? <DailyLoginRewardModal reward={loginXPReward} onClose={() => setLoginXPReward(null)} /> : null}
 
       {/* Toasts render in a fixed overlay above modals (z > the modal's z-50)
           so a failure inside an open dialog (e.g. join-by-code) stays visible. */}

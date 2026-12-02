@@ -307,7 +307,7 @@ func GetSkinCatalog(db *sql.DB) ([]Skin, error) {
 		       c.id, c.metric, c.operator, c.value
 		FROM skins s
 		LEFT JOIN skin_unlock_rules r ON r.skin_id = s.id AND r.enabled = TRUE
-		  AND (r.event_id IS NULL OR EXISTS (SELECT 1 FROM events e WHERE e.id = r.event_id AND e.enabled AND e.starts_at <= NOW() AND NOW() < e.ends_at))
+  AND (r.event_id IS NULL OR EXISTS (SELECT 1 FROM events e WHERE e.id = r.event_id AND e.enabled))
 		LEFT JOIN achievements a ON a.id = r.achievement_id
 		LEFT JOIN events e ON e.id = r.event_id
 		LEFT JOIN skin_unlock_rule_conditions c ON c.skin_unlock_rule_id = r.id
@@ -315,7 +315,7 @@ func GetSkinCatalog(db *sql.DB) ([]Skin, error) {
 		  AND (
 		    NOT EXISTS (SELECT 1 FROM skin_unlock_rules er WHERE er.skin_id = s.id AND er.enabled = TRUE)
 		    OR EXISTS (SELECT 1 FROM skin_unlock_rules er WHERE er.skin_id = s.id AND er.enabled = TRUE AND er.event_id IS NULL)
-		    OR EXISTS (SELECT 1 FROM skin_unlock_rules er JOIN events e ON e.id = er.event_id WHERE er.skin_id = s.id AND er.enabled AND e.enabled AND e.starts_at <= NOW() AND NOW() < e.ends_at)
+    OR EXISTS (SELECT 1 FROM skin_unlock_rules er JOIN events e ON e.id = er.event_id WHERE er.skin_id = s.id AND er.enabled AND e.enabled)
 		  )
 		ORDER BY s.skin_type, s.display_order, s.id, r.name, r.id, c.created_at, c.id
 	`)

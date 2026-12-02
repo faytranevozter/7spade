@@ -27,8 +27,9 @@ type eventRequest struct {
 
 type eventRewardConfig struct {
 	DailyLogin *struct {
-		Enabled    bool `json:"enabled"`
-		XPPerClaim int  `json:"xp_per_claim"`
+		Enabled        bool  `json:"enabled"`
+		XPPerClaim     int   `json:"xp_per_claim"`
+		SpadesPerClaim int64 `json:"spades_per_claim"`
 	} `json:"daily_login"`
 }
 
@@ -40,10 +41,19 @@ func (r eventRequest) valid(requireVersion bool) bool {
 	if rewards.DailyLogin != nil && (rewards.DailyLogin.XPPerClaim < 1 || rewards.DailyLogin.XPPerClaim > 1000000) {
 		return false
 	}
+	if rewards.DailyLogin != nil && (rewards.DailyLogin.SpadesPerClaim < 0 || rewards.DailyLogin.SpadesPerClaim > 1_000_000_000) {
+		return false
+	}
 	return strings.TrimSpace(r.Slug) != "" && strings.TrimSpace(r.Name) != "" && strings.TrimSpace(r.Summary) != "" && strings.TrimSpace(r.Description) != "" && strings.TrimSpace(r.Reason) != "" && r.StartsAt.Before(r.EndsAt) && (!requireVersion || r.Version > 0)
 }
 func (r eventRequest) event() model.Event {
-	return model.Event{Slug: strings.TrimSpace(r.Slug), Name: strings.TrimSpace(r.Name), Summary: strings.TrimSpace(r.Summary), Description: strings.TrimSpace(r.Description), StartsAt: r.StartsAt, EndsAt: r.EndsAt, HeroAssetKey: r.HeroAssetKey, AccentColor: r.AccentColor, RewardConfig: r.RewardConfig}
+	var rewards eventRewardConfig
+	_ = json.Unmarshal(r.RewardConfig, &rewards)
+	amount := int64(0)
+	if rewards.DailyLogin != nil {
+		amount = rewards.DailyLogin.SpadesPerClaim
+	}
+	return model.Event{Slug: strings.TrimSpace(r.Slug), Name: strings.TrimSpace(r.Name), Summary: strings.TrimSpace(r.Summary), Description: strings.TrimSpace(r.Description), StartsAt: r.StartsAt, EndsAt: r.EndsAt, HeroAssetKey: r.HeroAssetKey, AccentColor: r.AccentColor, RewardConfig: r.RewardConfig, SpadesPerClaim: &amount}
 }
 
 func (h *AdminHandler) ListEvents(c *gin.Context) {

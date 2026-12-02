@@ -7,6 +7,7 @@ export type FeatureSetting = {
   type: SettingType
   value: boolean | number | string | unknown[] | Record<string, unknown>
   updated_at?: string
+  options?: Array<{ label: string; value: string | number | boolean }>
 }
 
 export function getApplicationSettings(token: string) {

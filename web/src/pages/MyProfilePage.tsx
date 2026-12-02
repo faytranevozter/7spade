@@ -21,6 +21,7 @@ import { RatingHistory } from '../components/RatingHistory'
 import { SceneShell } from '../components/SceneShell'
 import { StatCards } from '../components/StatCards'
 import { SkinPicker } from '../components/SkinPicker'
+import { SpadesPanel } from '../components/SpadesPanel'
 import { useAuth } from '../hooks/useAuth'
 import { setEquippedSkins } from '../hooks/useEquippedSkins'
 import { decodeJwtClaims } from '../auth/claims'
@@ -254,6 +255,11 @@ export function MyProfilePage() {
               ) : (
                 <p className="py-6 text-center text-sm text-spade-gray-2">No stats yet.</p>
               ),
+            },
+            {
+              id: 'spades',
+              label: 'Spades',
+              panel: <SpadesPanel token={token} />,
             },
             {
               id: 'rating',

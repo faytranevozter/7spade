@@ -58,6 +58,7 @@ export function RegisterPage() {
 
     try {
       const response = await postRegister(email, password, displayName, username)
+      if (response.welcome_credited && response.welcome_credited > 0) sessionStorage.setItem('seven_spade_welcome_credited', String(response.welcome_credited))
       login(response.jwt)
       navigate('/lobby', { replace: true })
     } catch (err) {
