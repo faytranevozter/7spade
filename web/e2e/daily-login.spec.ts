@@ -14,7 +14,7 @@ type LoginStreakResponse = {
   has_login_streak_reward?: boolean
   next_reward_day?: number | null
   new_skin_grants: unknown[]
-  timezone?: string
+  spades_available?: number
 }
 
 function jwt(isGuest: boolean): string {
@@ -23,7 +23,6 @@ function jwt(isGuest: boolean): string {
 }
 
 async function openLobby(page: Page, isGuest: boolean, streak?: LoginStreakResponse) {
-  if (streak && !streak.timezone) streak.timezone = 'UTC'
   await page.addInitScript(({ key, token }) => {
     sessionStorage.setItem(key, token)
     localStorage.setItem('seven_spade_tutorial', 'completed')
@@ -32,7 +31,17 @@ async function openLobby(page: Page, isGuest: boolean, streak?: LoginStreakRespo
     token: jwt(isGuest),
   })
 
-  await page.route('http://localhost:8080/**', async (route) => handleAPI(route, streak))
+  let balance = 10
+  await page.route('http://localhost:8080/**', async (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    if (path === '/me/wallet') {
+      await route.fulfill({ json: { currency: 'spades', balance } })
+      return
+    }
+    if (path === '/me/login-streak/claim' && request.method() === 'POST') balance = 25
+    await handleAPI(route, streak)
+  })
   await page.goto('/lobby')
   await expect(page.getByRole('heading', { name: 'Game lobby' })).toBeVisible()
 }
@@ -42,18 +51,22 @@ async function handleAPI(route: Route, streak?: LoginStreakResponse) {
   const path = new URL(request.url()).pathname
 
   if (path === '/me/login-streak' && request.method() === 'GET') {
-    await route.fulfill({ json: streak })
+    await route.fulfill({ json: { enabled: true, app_timezone: 'UTC', ...streak } })
     return
   }
   if (path === '/me/login-streak/claim' && request.method() === 'POST') {
     await route.fulfill({
       json: {
+        enabled: true,
+        app_timezone: 'UTC',
         current_streak: 5,
         best_streak: 7,
         last_claim_date: '2026-08-25',
         claimed_today: true,
         newly_claimed: true,
         xp_delta: 30,
+        spades_credited: 15,
+        spades_balance: 25,
         xp_after: 1230,
         level: 4,
         has_login_streak_reward: true,
@@ -73,6 +86,7 @@ async function handleAPI(route: Route, streak?: LoginStreakResponse) {
   }
 
   const responses: Record<string, unknown> = {
+    '/public-settings': { announcement: { enabled: false, message: '', severity: 'info' }, default_turn_timer_seconds: 60 },
     '/rooms': [],
     '/live-games': { games: [] },
     '/stats': { rating: 1200 },
@@ -96,24 +110,29 @@ test.describe('Daily login lobby', () => {
       best_streak: 7,
       last_claim_date: '2026-08-24',
       claimed_today: false,
+      spades_available: 15,
       has_login_streak_reward: true,
       next_reward_day: 7,
       new_skin_grants: [],
     })
 
     await expect(page.getByRole('button', { name: 'Claim daily reward' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Spades balance 10' })).toBeVisible()
     const claimRequest = page.waitForRequest((request) =>
       request.url().endsWith('/me/login-streak/claim') && request.method() === 'POST')
     await page.getByRole('button', { name: 'Claim daily reward' }).click()
     await claimRequest
 
     await expect(page.getByRole('button', { name: 'Reward claimed' })).toBeDisabled()
-    await expect(page.getByRole('dialog', { name: 'XP earned' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Daily reward earned' })).toBeVisible()
     await expect(page.getByText('+30 XP')).toBeVisible()
+    await expect(page.getByText('♠ +15 Spades')).toBeVisible()
     await expect(page.getByText('1,230 total XP · Level 4')).toBeVisible()
     await expect(page.getByText('Your streak is now 5 days.')).toBeVisible()
     await expect(page.getByText('5', { exact: true }).first()).toBeVisible()
-    await expect(page.getByText('5-day login streak reward.')).toBeVisible()
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await expect(page.getByRole('link', { name: 'Spades balance 25' })).toBeVisible()
+    await expect(page.getByText(/5-day login streak reward/)).toBeVisible()
     await expect(page.getByRole('link', { name: 'Equip it in Cosmetics' })).toHaveAttribute('href', '/me?tab=cosmetics')
   })
 

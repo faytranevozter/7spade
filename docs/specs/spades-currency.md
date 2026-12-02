@@ -221,7 +221,7 @@ Show the amount actually granted. Notification display or dismissal must never i
 
 ## 10. Admin interface
 
-- Welcome settings: one integer amount, with zero disabling credits; no toggle or cutoff editor.
+- Welcome settings: a separate enable toggle and integer amount. The toggle defaults off. An enabled reward at zero consumes eligibility without adding Spades. There is no cutoff editor.
 - Daily Login Spades base/step/max appear below XP in the existing Daily login configuration.
 - Existing XP settings remain independently editable.
 - Event editors manage Spades configuration through the event create/update API, not application settings.

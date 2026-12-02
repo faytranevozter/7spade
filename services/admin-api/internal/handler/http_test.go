@@ -135,6 +135,36 @@ func TestDailyLoginXPSettingsCanBeUpdatedAndValidated(t *testing.T) {
 	}
 }
 
+func TestDailyLoginSpadesSettingsEnforceRewardLimit(t *testing.T) {
+	hash, _ := bcrypt.GenerateFromPassword([]byte("password"), bcrypt.MinCost)
+	admin := Admin{ID: "operator", Email: "operator@example.com", PasswordHash: string(hash), Status: "active", Permissions: []string{"settings.read", "settings.write"}}
+	store := NewMemoryStore(admin)
+	keys := []string{"daily_login_spades_max", "daily_login_spades_base", "daily_login_spades_step"}
+	for _, key := range keys {
+		store.featureSettings[key] = model.FeatureSetting{Key: key, Type: "integer", Value: json.RawMessage(`0`)}
+	}
+	router := newTestRouter(Config{JWTSecret: "test-secret-at-least-32-bytes-long"}, store)
+	login := request(t, router, http.MethodPost, "/auth/login", `{"email":"operator@example.com","password":"password"}`, "")
+	var auth AuthResponse
+	_ = json.Unmarshal(login.Body.Bytes(), &auth)
+
+	for _, key := range keys {
+		path := "/settings/" + key
+		response := request(t, router, http.MethodPut, path, `{"value":1000000001,"reason":"Invalid reward curve"}`, auth.AccessToken)
+		if response.Code != http.StatusBadRequest {
+			t.Errorf("%s above cap: got %d %s, want 400", key, response.Code, response.Body.String())
+		}
+		setting, err := store.GetFeatureSetting(context.Background(), key)
+		if err != nil || string(setting.Value) != "0" {
+			t.Errorf("%s changed after invalid update: %+v, %v", key, setting, err)
+		}
+		response = request(t, router, http.MethodPut, path, `{"value":1000000000,"reason":"Valid reward curve"}`, auth.AccessToken)
+		if response.Code != http.StatusOK {
+			t.Errorf("%s at cap: got %d %s, want 200", key, response.Code, response.Body.String())
+		}
+	}
+}
+
 func TestApplicationSettingsCanBeListedAndUpdated(t *testing.T) {
 	hash, _ := bcrypt.GenerateFromPassword([]byte("password"), bcrypt.MinCost)
 	admin := Admin{ID: "operator", Email: "operator@example.com", PasswordHash: string(hash), Status: "active", Permissions: []string{"settings.read", "settings.write"}}

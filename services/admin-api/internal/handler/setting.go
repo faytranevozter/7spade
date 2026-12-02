@@ -127,6 +127,10 @@ func (h *AdminHandler) updateApplicationSetting(c *gin.Context, key string) {
 		}
 	}
 	if strings.HasPrefix(key, "daily_login_spades_") {
+		if !validSpadesSetting(key, value) {
+			jsonError(c, http.StatusBadRequest, "Daily Login Spades values must be integers from 0 to 1000000000")
+			return
+		}
 		valid, err := h.validDailyLoginFormula(c, key, value, "daily_login_spades_base", "daily_login_spades_step", "daily_login_spades_max", false)
 		if err != nil {
 			jsonError(c, http.StatusInternalServerError, "Failed to validate daily login settings")
@@ -150,7 +154,7 @@ func (h *AdminHandler) updateApplicationSetting(c *gin.Context, key string) {
 
 func validSpadesSetting(key string, raw json.RawMessage) bool {
 	switch key {
-	case "spades_welcome_amount":
+	case "spades_welcome_amount", "daily_login_spades_base", "daily_login_spades_step", "daily_login_spades_max":
 		var v int64
 		return json.Unmarshal(raw, &v) == nil && v >= 0 && v <= 1_000_000_000
 	case "spades_welcome_enabled":
