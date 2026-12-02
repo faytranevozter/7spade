@@ -2566,6 +2566,7 @@ components:
         check_in:
           $ref: "#/components/schemas/EventCheckIn"
         skin_rewards:
+          description: Enabled skin rewards for upcoming and active events; only rewards owned by the caller for ended events.
           type: array
           items:
             $ref: "#/components/schemas/EventSkinReward"
